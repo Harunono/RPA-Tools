@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>最終価格→製品ベース逆算ツール（A–E / 共通税率・運賃JPY・為替対応）v1.8</title>
+<style>
+    :root{--bg:#0f172a;--card:#111827;--muted:#94a3b8;--text:#e5e7eb;--line:#1f2937}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#0b1220,#0e1726 30%,#0b1220 100%);color:var(--text)}
+    header{padding:28px 20px 8px;text-align:center}
+    h1{margin:0;font-size:22px;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:13px;margin-top:6px}
+    main{max-width:1280px;margin:18px auto 60px;padding:0 16px;display:grid;grid-template-columns:1fr;gap:16px}
+    .card{background:rgba(17,24,39,.65);backdrop-filter: blur(8px);border:1px solid var(--line);border-radius:16px;padding:16px}
+    .card h2{margin:0 0 12px;font-size:16px}
+    .grid{display:grid;gap:10px}
+    label{font-size:12px;color:var(--muted)}
+    input[type="number"], input[type="text"], select{min-width:130px;width:100%;padding:10px 12px;margin-top:4px;border:1px solid #263246;background:#0b1220;color:var(--text);border-radius:10px;outline:none}
+    input[type="number"]:focus, input[type="text"]:focus, select:focus{border-color:#3552b6}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    button{padding:10px 14px;border:1px solid var(--line);background:#132037;color:var(--text);border-radius:10px;cursor:pointer}
+    button.primary{background:linear-gradient(135deg,#2563eb,#22c55e);border-color:#1e293b}
+    .kpi{display:grid;grid-template-columns:repeat(3,minmax(220px,1fr));gap:10px}
+    .kpi .item{background:#0b1220;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .kpi .item .label{font-size:11px;color:var(--muted)}
+    .kpi .item .value{font-size:18px;margin-top:6px}
+    table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+    th,td{border:1px solid var(--line);padding:8px;text-align:right;vertical-align:middle}
+    th{background:#0b1220;color:#cbd5e1}
+    td.left, th.left{text-align:left}
+    #common .grid{grid-template-columns:repeat(5,minmax(160px,1fr))}
+    #common input[type="number"]{max-width:200px}
+    @media (max-width:1100px){
+      .kpi{grid-template-columns:1fr}
+      #common .grid{grid-template-columns:repeat(2,minmax(160px,1fr))}
+    }
+    .foot{margin-top:10px;color:var(--muted);font-size:12px}
+    .warn{color:#fde68a}
+    .status-ok{color:#86efac}
+    .status-warn{color:#fde68a}
+    .status-err{color:#f87171}
+    /* negative numbers */
+    .neg{color:#f87171}
+  
+/* --- v1.6 Print styles for Statement PDF --- */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body * { visibility: hidden; }
+  #statementCard, #statementCard * { visibility: visible; }
+  #statementCard {
+    position: absolute; left: 0; top: 0; width: 100%;
+    box-shadow: none !important; border: none !important;
+    background: #fff !important;
+  }
+  #statementCard .btns { display: none !important; }
+  table { border-collapse: collapse !important; }
+  #stmtTbl th, #stmtTbl td {
+    border: 1px solid #333 !important; padding: 6px !important;
+  }
+  header, nav, footer, .toolbar { display: none !important; }
+}
+        
+/* --- v1.7 Statement sizing & notes --- */
+#statementCard { font-size: 14px; }
+#statementCard h2 { font-size: 18px; }
+#statementCard .sub { font-size: 13px; }
+#stmtTbl th, #stmtTbl td { font-size: 14px; }
+
+#stmtNotes { margin-top: 14px; color: #333; }
+#stmtNotes h3 { margin: 8px 0 6px; font-size: 15px; }
+#stmtNotes ul { margin: 0 0 0 18px; padding: 0; }
+#stmtNotes li { margin: 4px 0; line-height: 1.6; }
+
+@media print {
+  #statementCard { font-size: 13pt; }
+  #statementCard h2 { font-size: 16pt; }
+  #stmtTbl th, #stmtTbl td { font-size: 12pt !important; padding: 8px !important; }
+  #stmtNotes { font-size: 11pt; border-top: 1px solid #aaa; padding-top: 6px; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>最終価格 → 製品ベース（CIF）逆算ツール / Final → Base (CIF) Reverse Solver <small>v1.9.4（CIF修正）</small></h1>
+<div class="sub">最終製品価格（運賃・税・工事費込み）から、諸経費が入る<strong>前</strong>の「製品ベース価格（OGへ渡す価格, CIF）」を逆算。数量反映の合計と、仕切り価格（JPY）との±も表示。（差額＝CIF−仕切り）</div>
+</header>
+<main>
+<section class="card" id="common">
+<h2>共通入力 / Common Inputs</h2>
+<div class="grid">
+<div>
+<label>OG VAT（%）<input id="ogVatPct_common" step="0.01" type="number" value="11"/></label>
+</div>
+<div>
+<label>MONO VAT（%）<input id="monoVatPct_common" step="0.01" type="number" value="11"/></label>
+</div>
+<div>
+<label>PPh4(2) 源泉（%）<input id="pph42Pct_common" step="0.01" type="number" value="2"/></label>
+</div>
+<div>
+<label>PPh22（%）<input id="pph22Pct_common" step="0.01" type="number" value="2.5"/></label>
+</div>
+<div>
+<label>為替レート（JPY→IDR）/ FX<input id="fxRate" step="0.01" type="number" value="110"/></label>
+</div>
+<div>
+<label>運賃（全台合計, JPY）/ Freight total (JPY)<input class="comma" id="freightTotalJPY" inputmode="numeric" type="text" value="0"/></label>
+</div>
+<div style="margin-top:8px;display:flex;align-items:center;gap:8px">
+<input checked="" id="ogMarginBaseIncludesMisc" type="checkbox"/>
+<label for="ogMarginBaseIncludesMisc">OGマージン計算に<b>雑費を含める</b>（OFFで雑費を除いたベースに乗算）</label>
+</div>
+</div>
+<div class="btns">
+<button class="primary" id="calcBtn">逆算する / Solve</button>
+<button id="csvBtn">CSV書き出し / Export CSV</button>
+<button id="stmtBtn">計算書を作成 / Build Statement</button>
+<button id="saveBtn">保存</button>
+<button id="loadBtn">再読み込み</button>
+<button id="exportJsonBtn">設定JSON書き出し</button>
+<button id="importJsonBtn">JSON読み込み</button>
+<input accept="application/json" id="importJsonFile" style="display:none" type="file"/>
+<button id="resetBtn">初期化</button>
+</div>
+<div class="foot">運賃は「有効な行（Useに✓）」の総数量で按分し、1台あたりIDRに換算・配賦します。BM課税標準＝CIF（合計）、PPh22課税標準＝CIF（合計）＋BM。OGマージンの計算ベースは下のチェックで切替可：ON=雑費を含む小計、OFF=雑費を除いた小計。</div>
+</section>
+<section class="card">
+<h2>入力（製品A〜E）/ Inputs (Products A–E)</h2>
+<table id="tbl">
+<thead>
+<tr>
+<th class="left">製品名 / Product</th>
+<th>使用 / Use</th>
+<th>台数 / Qty</th>
+<th>最終価格 / Final (IDR/台)</th>
+<th>MONO 入力</th>
+<th>MONO 値（/台）</th>
+<th>BM%（OG）</th>
+<th>OGマージン%（任意）</th>
+<th>雑費（OG, IDR/台）</th>
+<th>仕切り価格（JPY/台）</th>
+</tr>
+</thead>
+<tbody></tbody>
+<tfoot>
+<tr>
+<td class="left"><b>合計 / Total</b></td>
+<td></td>
+<td></td>
+<td id="sumFinalInTbl" style="text-align:right">-</td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td id="sumWholesaleInTbl" style="text-align:right" title="IDR / JPY 合計">-</td>
+</tr>
+</tfoot>
+</table>
+</section>
+<section class="card">
+<h2>出力 / Outputs</h2>
+<div class="kpi">
+<div class="item"><div class="label">最終価格 合計（Qty反映, IDR / JPY）</div><div class="value" id="sumFinalQty">-</div></div>
+<div class="item"><div class="label">仕切り 合計（Qty反映, IDR / JPY）</div><div class="value" id="sumWholesaleQty">-</div></div>
+<div class="item"><div class="label">差額 合計（CIF−仕切り, Qty反映, IDR / JPY）</div><div class="value" id="sumDeltaQty">-</div></div>
+<div class="item"><div class="label">製品ベース 合計（Qty反映, IDR / JPY）</div><div class="value" id="baseTotalIDR">-</div></div>
+</div>
+<h3>製品別1台あたりのサマリー / Per-Product Summary (per unit)</h3><table id="outTbl">
+<thead>
+<tr>
+<th class="left">製品 / Product</th>
+<th>最終 / Final (IDR / JPY)</th>
+<th>OG（VAT込）(IDR / JPY)</th>
+<th>MONO（実支払）(IDR / JPY)</th>
+<th>OG DPP (IDR / JPY)</th>
+<th>OG VAT (IDR / JPY)</th>
+<th>OG CIF（合計, IDR / JPY）</th>
+<th>OG Duty(BM) (IDR / JPY)</th>
+<th>OG PPh22 (IDR / JPY)</th>
+<th>OG 雑費 (IDR / JPY)</th>
+<th>OG Margin (IDR / JPY)</th>
+<th>製品ベース（IDR / JPY）</th>
+<th>差額（製品ベースー仕切り, IDR / JPY）</th>
+<th>MONO DPP</th>
+<th class="left">ステータス</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+<div class="foot">
+<span class="status-ok">● 正常</span> /
+        <span class="status-warn">● 注意（計算上は成立しますが見直し推奨）</span> /
+        <span class="status-err">● NG / 要確認</span>
+</div>
+</section>
+<section class="card" id="statementCard">
+<h2>計算書 / Statement</h2>
+<div class="sub">表示内訳：製品名、台数、最終価格（合計）、製品ベース（合計）、仕切り価格（合計）、差額（製品ベース−仕切り, 合計）。※各列は「単価 × 台数」の合計値で表示します。</div>
+<div class="btns" style="margin-top:8px">
+<button class="primary" id="stmtBuildBtn">計算書を生成 / Generate</button>
+<button id="stmtPdfBtn">PDF出力 / Export PDF</button>
+</div>
+<div id="stmtMeta" style="margin-top:8px; font-size:12px; color:#666;">生成日時 / Generated: <span id="stmtPrintMeta">-</span></div>
+<table id="stmtTbl" style="margin-top:12px">
+<thead>
+<tr>
+<th class="left">製品名 / Product</th>
+<th>台数 / Qty</th>
+<th>最終価格（合計, IDR / JPY）</th>
+<th>製品ベース（合計, IDR / JPY）</th>
+<th>仕切り価格（合計, IDR / JPY）</th>
+<th>差額（製品ベースー仕切り, 合計, IDR / JPY）</th>
+</tr>
+</thead>
+<tbody></tbody>
+<tfoot>
+<tr>
+<th class="left">合計 / Totals</th>
+<th></th>
+<th id="stmtTotalFinal">-</th>
+<th id="stmtTotalBase">-</th>
+<th id="stmtTotalWholesale">-</th>
+<th id="stmtTotalDelta">-</th>
+</tr>
+</tfoot>
+</table>
+<div id="stmtNotes">
+<h3>備考</h3>
+<ul>
+<li>最終価格とは顧客に提示する価格（税・運賃含む諸経費を含めた価格）です。</li>
+<li>製品ベース価格とは、CIF（合計：運賃込み）から運賃を差し引いた価格（＝CIF−運賃, FOB相当）です。</li>
+<li>仕切り価格は当社の仕切り価格です。</li>
+<li>差額とは、製品ベース価格と仕切り価格との差額を表示しています。</li>
+</ul>
+</div>
+</section>
+</main>
+<script>
+    const STORAGE_KEY = 'revSolver_v13_state';
+    const fmtIDR = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+    const fmtJPY = n => new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(n);
+    const dualIDRJPY = (idr, fx) => {
+      const jpy = (fx>0 ? (idr / fx) : 0); return `${fmtIDR(idr)} / ${fmtJPY(jpy)}`;
+    };
+    const dualJPYIDR = (jpy, fx) => {
+      const idr = jpy * (fx||0); return `${fmtJPY(jpy)} / ${fmtIDR(idr)}`;
+    };
+    const dualSpan = (idr, fx) => {
+      const t = dualIDRJPY(idr, fx);
+      return idr < 0 ? `<span class="neg">${t}</span>` : t;
+    };
+    const $ = id => document.getElementById(id);
+    // --- Added in v1.4: comma-formatting + safe numeric readers ---
+    const readInt = (id) => {
+      const el = $(id); if(!el) return 0;
+      const v = (el.value ?? '').toString().replace(/,/g, '');
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const readFloat = (id) => {
+      const el = $(id); if(!el) return 0;
+      const v = (el.value ?? '').toString().replace(/,/g, '');
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const formatIntStr = (s) => {
+      const raw = (s ?? '').toString().replace(/[^\d]/g, '');
+      if(raw === '') return '';
+      return new Intl.NumberFormat('ja-JP').format(parseInt(raw, 10));
+    };
+    function setupComma(el){
+      const apply = () => {
+        const start = el.selectionStart ?? 0;
+        const digitsBefore = (el.value.slice(0, start).replace(/[^\d]/g, '')).length;
+        el.value = formatIntStr(el.value);
+        // restore caret to the same digit position
+        let pos = 0, seen = 0, val = el.value;
+        while(pos < val.length && seen < digitsBefore){
+          if(/\d/.test(val[pos])) seen++;
+          pos++;
+        }
+        try { el.setSelectionRange(pos, pos); } catch {}
+      };
+      el.addEventListener('input', apply);
+      // initial render
+      el.value = formatIntStr(el.value);
+    }
+    function setupCommaInputs(){
+      document.querySelectorAll('input.comma').forEach(setupComma);
+    }
+
+
+    const defaults = [
+      {name:'製品A / Product A', use:true,  qty:1, final:15000000, monoType:'NET',  monoVal:3000000, bm:10, ogMargin:5,  misc:0, wholesaleJPY:100000},
+      {name:'製品B / Product B', use:true,  qty:1, final:12000000, monoType:'NET',  monoVal:2500000, bm:5,  ogMargin:3,  misc:0, wholesaleJPY:90000},
+      {name:'製品C / Product C', use:false, qty:1, final: 9000000, monoType:'NET',  monoVal:2000000, bm:15, ogMargin:0,  misc:0, wholesaleJPY:0},
+      {name:'製品D / Product D', use:false, qty:1, final: 8000000, monoType:'NET',  monoVal:1800000, bm:10, ogMargin:0,  misc:0, wholesaleJPY:0},
+      {name:'製品E / Product E', use:false, qty:1, final: 7000000, monoType:'NET',  monoVal:1500000, bm:10, ogMargin:0,  misc:0, wholesaleJPY:0},
+    ];
+
+    function renderRows(preset){
+      const tbody = document.querySelector('#tbl tbody');
+      tbody.innerHTML='';
+      const src = preset?.rows || defaults;
+      src.forEach((r,i)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left"><input type="text" id="nm_${i}" value="${r.name}"></td>
+          <td style="text-align:center"><input type="checkbox" id="en_${i}" ${r.use?'checked':''}></td>
+          <td><input type="number" id="qy_${i}" value="${r.qty||1}" min="0" step="1"></td>
+          <td><input type="text" class="comma" id="fn_${i}" value="${r.final}" inputmode="numeric"></td>
+          <td>
+            <select id="mt_${i}">
+              <option value="DPP"${r.monoType==='DPP'?' selected':''}>DPP</option>
+              <option value="INCL"${r.monoType==='INCL'?' selected':''}>VAT込 / Incl.VAT</option>
+              <option value="NET"${r.monoType==='NET'?' selected':''}>NET（VAT込−源泉）</option>
+            </select>
+          </td>
+          <td><input type="text" class="comma" id="mv_${i}" value="${r.monoVal}" inputmode="numeric"></td>
+          <td><input type="number" id="bm_${i}" value="${r.bm}" min="0" step="0.01"></td>
+          <td><input type="number" id="mg_${i}" value="${r.ogMargin}" min="0" step="0.01"></td>
+          <td><input type="text" class="comma" id="ms_${i}" value="${r.misc}" inputmode="numeric"></td>
+          <td><input type="text" class="comma" id="wb_${i}" value="${r.wholesaleJPY}" inputmode="numeric"></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      if(preset){
+        $('ogVatPct_common').value = preset.C?.ogVatPct ?? 11;
+        $('monoVatPct_common').value = preset.C?.monoVatPct ?? 11;
+        $('pph42Pct_common').value = preset.C?.pph42Pct ?? 2;
+        $('pph22Pct_common').value = preset.C?.pph22Pct ?? 2.5;
+        $('fxRate').value = preset.C?.fxRate ?? 110;
+        $('freightTotalJPY').value = preset.C?.freightJPY ?? 0;
+        $('ogMarginBaseIncludesMisc').checked = (preset.C?.ogMarginIncludeMisc ?? true);
+      }
+      updateInputTotals();
+      setupCommaInputs();
+    }
+
+    function getCommon(){
+      const ogVat = (+$('ogVatPct_common').value||0)/100;
+      const monoVat = (+$('monoVatPct_common').value||0)/100;
+      const pph42 = (+$('pph42Pct_common').value||0)/100;
+      const pph22 = (+$('pph22Pct_common').value||0)/100;
+      const fxRate = +$('fxRate').value||0;
+      const ogMarginIncludeMisc = !!($('ogMarginBaseIncludesMisc')?.checked);
+      const freightJPY = readInt('freightTotalJPY');
+      return { ogVat, monoVat, pph42, pph22, fxRate, freightJPY, ogMarginIncludeMisc };
+    }
+
+    function readRows(){
+      const rows=[];
+      for(let i=0;i<5;i++){
+        const name = ($('nm_'+i).value||'').trim() || defaults[i].name;
+        const use = $('en_'+i).checked;
+        const qty = Math.max(0, +$('qy_'+i).value||0);
+        const final = readInt('fn_'+i);
+        const monoType = $('mt_'+i).value;
+        const monoVal = readInt('mv_'+i);
+        const bm = (+$('bm_'+i).value||0)/100;
+        const ogMargin = (+$('mg_'+i).value||0)/100;
+        const misc = readInt('ms_'+i);
+        const wholesaleJPY = readInt('wb_'+i);
+        rows.push({name,use,qty,final,monoType,monoVal,bm,ogMargin,misc,wholesaleJPY});
+      }
+      return rows;
+    }
+
+    function updateInputTotals(){
+      let sumFinal=0, sumWholesaleIDR=0, sumWholesaleJPY=0;
+      const fx = +($('fxRate')?.value||0);
+      for(let i=0;i<5;i++){
+        const use = $('en_'+i).checked;
+        const qty = +($('qy_'+i)?.value||0);
+        const final = readInt('fn_'+i);
+        const wJPY = readInt('wb_'+i);
+        if(use){
+          sumFinal += final * qty;
+          sumWholesaleJPY += wJPY * qty;
+          sumWholesaleIDR += (wJPY * fx) * qty;
+        }
+      }
+      $('sumFinalInTbl').innerHTML = dualSpan(sumFinal, fx);
+      $('sumWholesaleInTbl').innerHTML = `${sumWholesaleIDR<0?'<span class="neg">':''}${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(sumWholesaleIDR)} / ${new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:0}).format(sumWholesaleJPY)}${sumWholesaleIDR<0?'</span>':''}`;
+    }
+
+    function solveMono(r,C){
+      let DPP, VAT, GROSS, WH, NET;
+      if(r.monoType==='DPP'){
+        DPP=r.monoVal; VAT=DPP*C.monoVat; GROSS=DPP+VAT; WH=DPP*C.pph42; NET=GROSS-WH;
+      }else if(r.monoType==='INCL'){
+        GROSS=r.monoVal; DPP=GROSS/(1+C.monoVat); VAT=GROSS-DPP; WH=DPP*C.pph42; NET=GROSS-WH;
+      }else{ // NET
+        const denom = 1 + C.monoVat - C.pph42;
+        DPP = denom>0 ? (r.monoVal/denom) : 0;
+        VAT = DPP*C.monoVat; GROSS=DPP+VAT; WH=DPP*C.pph42; NET=r.monoVal;
+      }
+      return {monoDPP:DPP, monoVAT:VAT, monoGross:GROSS, monoWithholding:WH, monoEffective:NET};
+    }
+
+    
+    function decomposeOG(ogDpp, bm, pph22, ogMargin, miscPerUnit, freightPerUnit, includeMisc){
+      const misc = Math.max(0, miscPerUnit||0);
+      let subtotal, baseNoMisc, marginAmt;
+
+      if(includeMisc){
+        subtotal = (1+ogMargin)>0 ? ogDpp / (1 + ogMargin) : 0;   // subtotal = baseNoMisc + misc
+        baseNoMisc = Math.max(0, subtotal - misc);
+        marginAmt = subtotal * ogMargin;
+      }else{
+        baseNoMisc = (1+ogMargin)>0 ? Math.max(0, ogDpp - misc) / (1 + ogMargin) : 0;
+        subtotal = baseNoMisc + misc; // 表示用
+        marginAmt = baseNoMisc * ogMargin;
+      }
+
+      // Import-tax decomposition:
+      // baseNoMisc = (CIF_total) * (1+bm) * (1+pph22)
+      const denom = (1 + bm) * (1 + pph22);
+      const cifTotal = denom>0 ? baseNoMisc / denom : 0;            // CIF（合計, 運賃込み）
+      const cifBase  = (cifTotal - (freightPerUnit||0)); // 製品ベース＝CIF−運賃
+      // BM and PPh22 are computed from CIF_total
+      const duty = cifTotal * bm;
+      const pph22Amt = (cifTotal + duty) * pph22;
+
+      return { cifTotal, cifBase, duty, pph22Amt, misc:misc, marginAmt, subtotal };
+    }
+    function statusForRow({ogIncl, ogDPP, og, r, deltaIDR}){
+      // If delta is negative, NG takes priority
+      if(deltaIDR < 0){
+        return { text:'NG', cls:'status-err' };
+      }
+      const msgs = [];
+      let level = 'ok';
+      if(ogIncl < 0.000001){
+        msgs.push('Final < MONO（OG側が負になるため見直し）');
+        level = 'err';
+      }
+      if(ogDPP <= 0){
+        msgs.push('OG DPP ≤ 0（税計算の前提を再確認）');
+        level = 'err';
+      }
+      if(og.cifTotal < 0){
+        msgs.push('CIF < 0（BM/運賃/マージン設定の見直し）');
+        level = 'err';
+      }
+      if(r.qty<=0 || !r.use){
+        msgs.push('未使用 / Qty=0');
+        level = (level==='ok'? 'warn' : level);
+      }
+      if((r.wholesaleJPY||0)===0){
+        msgs.push('仕切り未入力');
+        level = (level==='ok'? 'warn' : level);
+      }
+      return {
+        text: msgs.length? msgs.join('｜') : 'OK',
+        cls: (level==='ok'?'status-ok': (level==='warn'?'status-warn':'status-err'))
+      };
+    }
+
+    function solve(){
+      const C = getCommon();
+      const rows = readRows();
+      const tbody = document.querySelector('#outTbl tbody');
+      tbody.innerHTML='';
+
+      const totalQtyEnabled = rows.reduce((s,r)=> r.use ? s + (r.qty||0) : s, 0);
+      const freightTotalIDR = (C.freightJPY||0) * (C.fxRate||0);
+      const freightPerUnit = totalQtyEnabled>0 ? (freightTotalIDR / totalQtyEnabled) : 0;
+
+      let sumFinalQty=0, sumWholesaleQty=0, sumDeltaQty=0;
+      let baseTotalIDR=0, baseTotalJPY=0;
+
+      rows.forEach(r=>{
+        if(!r.use || r.final<=0 || (r.qty||0)<=0) return;
+
+        const m = solveMono(r,C);
+
+        let ogIncl = r.final - m.monoEffective;
+        const ogDPP = (1 + C.ogVat)>0 ? (Math.max(0, ogIncl) / (1 + C.ogVat)) : 0;
+        const ogVAT = Math.max(0, ogIncl) - ogDPP;
+
+        const og = decomposeOG(ogDPP, r.bm, C.pph22, r.ogMargin, r.misc, freightPerUnit, !!C.ogMarginIncludeMisc);
+
+        const baseIDR = og.cifBase;         // 製品ベース＝CIF−運賃
+        const baseJPY = (C.fxRate>0 ? baseIDR / C.fxRate : 0);
+        const wholesaleJPY = r.wholesaleJPY||0;
+        const wIDR = wholesaleJPY * (C.fxRate||0);
+
+        // Δ = CIF − Wholesale
+        const deltaIDR = baseIDR - wIDR;
+        const deltaJPY = baseJPY - wholesaleJPY;
+
+        const st = statusForRow({ogIncl, ogDPP, og, r, deltaIDR});
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left">${r.name}</td>
+          <td>${dualSpan(r.final, C.fxRate)}</td>
+          <td>${dualSpan(Math.max(0, ogIncl), C.fxRate)}</td>
+          <td>${dualSpan(m.monoEffective, C.fxRate)}</td>
+          <td>${dualSpan(ogDPP, C.fxRate)}</td>
+          <td>${dualSpan(ogVAT, C.fxRate)}</td>
+          <td>${dualSpan(og.cifTotal, C.fxRate)}</td>
+          <td>${dualSpan(og.duty, C.fxRate)}</td>
+          <td>${dualSpan(og.pph22Amt, C.fxRate)}</td>
+          <td>${dualSpan(og.misc, C.fxRate)}</td>
+          <td>${dualSpan(og.marginAmt, C.fxRate)}</td>
+          <td>${dualSpan(baseIDR, C.fxRate)}</td>
+          <td>${dualSpan(deltaIDR, C.fxRate)}</td>
+          <td>${fmtIDR(m.monoDPP)}</td>
+          <td class="left ${st.cls}">${st.text}</td>
+        `;
+        tbody.appendChild(tr);
+
+        const q = r.qty||0;
+        sumFinalQty     += r.final * q;
+        sumWholesaleQty += wIDR * q;
+        sumDeltaQty     += deltaIDR * q;
+        baseTotalIDR    += baseIDR * q;
+        baseTotalJPY    += baseJPY * q;
+      });
+
+      $('sumFinalQty').innerHTML     = dualSpan(sumFinalQty, C.fxRate);
+      $('sumWholesaleQty').innerHTML = dualSpan(sumWholesaleQty, C.fxRate);
+      $('sumDeltaQty').innerHTML     = dualSpan(sumDeltaQty, C.fxRate);
+      $('baseTotalIDR').innerHTML    = dualSpan(baseTotalIDR, C.fxRate);
+
+      window._last = { rows, C, freightPerUnit };
+    }
+
+    
+    // --- v1.5: Build Statement (計算書) ---
+    function buildStatement(){
+      if(!window._last) solve();
+      const ctx = window._last || { rows:[], C:getCommon(), freightPerUnit:0 };
+      const { rows, C, freightPerUnit } = ctx;
+
+      const tbody = document.querySelector('#stmtTbl tbody');
+      if(!tbody) return;
+      tbody.innerHTML='';
+
+      let totFinal=0, totBase=0, totWholesale=0, totDelta=0;
+
+      rows.forEach(r=>{
+        if(!r.use || (r.qty||0)<=0 || (r.final||0)<=0) return;
+
+        // Recompute per-row components (same logic as solve())
+        const m = solveMono(r, C);
+        let ogIncl = r.final - m.monoEffective; if(ogIncl<0) ogIncl=0;
+        const ogDPP = (1 + C.ogVat)>0 ? (ogIncl / (1 + C.ogVat)) : 0;
+        const og = decomposeOG(ogDPP, r.bm, C.pph22, r.ogMargin, r.misc, freightPerUnit, !!C.ogMarginIncludeMisc);
+
+        const baseIDR = og.cifBase;                   // 製品ベース per unit (IDR)
+        const wIDR   = (r.wholesaleJPY||0) * (C.fxRate||0);        // Wholesale per unit (IDR)
+        const delta  = baseIDR - wIDR;                              // Difference per unit (IDR)                          // Difference per unit (IDR)
+        const q      = r.qty||0;
+
+        const tr = document.createElement('tr');
+        // Use totals per line (unit × qty)
+        const finalTot = (r.final||0) * q;
+        const baseTot  = baseIDR * q;
+const wTot     = wIDR * q;
+        const deltaTot = (baseIDR - wIDR) * q;
+        tr.innerHTML = `
+          <td class="left">${r.name}</td>
+          <td>${q}</td>
+          <td>${dualSpan(finalTot, C.fxRate)}</td>
+          <td>${dualSpan(baseTot, C.fxRate)}</td>
+          <td>${dualSpan(wTot, C.fxRate)}</td>
+          <td>${dualSpan(deltaTot, C.fxRate)}</td>
+        `;
+        tbody.appendChild(tr);
+
+        totFinal    += r.final * q;
+        totBase     += baseIDR * q;
+totWholesale+= wIDR * q;
+        totDelta    += delta * q;
+      });
+
+      const set = (id,val)=>{ const el=$(id); if(el) el.innerHTML = dualSpan(val, (window._last?.C?.fxRate)||0); };
+      set('stmtTotalFinal', totFinal);
+      set('stmtTotalBase', totBase);
+      set('stmtTotalWholesale', totWholesale);
+      set('stmtTotalDelta', totDelta);
+    }
+
+
+    
+    // --- v1.6: Export Statement to PDF (via print) ---
+    function exportStatementPDF(){
+      // Ensure table is up-to-date
+      buildStatement();
+      // Set timestamp
+      try {
+        const t = new Date();
+        const pad = n=>String(n).padStart(2,'0');
+        const ts = `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())} `+
+                   `${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`;
+        const meta = $('stmtPrintMeta'); if(meta) meta.textContent = ts;
+      } catch(e){}
+      // Print (user chooses "Save as PDF")
+      window.print();
+    }
+
+    function toCSV(){
+      if(!window._last) solve();
+      const { rows, C, freightPerUnit } = window._last || {rows:[], C:getCommon(), freightPerUnit:0};
+      const H = ['Product','Qty','Final (per unit, IDR)','Final (total, IDR)','Freight (per unit, IDR)','Wholesale (per unit, JPY)','Wholesale (per unit, IDR)','Wholesale (total, IDR)','Delta (per unit, IDR, Base-Wholesale)','Delta (total, IDR, Base-Wholesale)','OG incl VAT (IDR)','MONO effective (IDR)','OG DPP (IDR)','OG VAT (IDR)','OG CIF total (IDR)','OG CIF total (JPY)','OG Duty (IDR)','OG PPh22 (IDR)','OG Misc (IDR)','OG Margin (IDR)','Base (CIF-Freight) (IDR)','Base (CIF-Freight) (JPY)','Delta vs Wholesale (IDR, Base-Wholesale)','Delta vs Wholesale (JPY, Base-Wholesale)','MONO DPP (IDR)','Status'];
+      const L = [H.join(',')];
+      rows.forEach(r=>{
+        if(!r.use || r.final<=0 || (r.qty||0)<=0) return;
+        const m = solveMono(r,C);
+        let ogIncl = r.final - m.monoEffective; if(ogIncl<0) ogIncl=0;
+        const ogDPP = (1 + C.ogVat)>0 ? (ogIncl / (1 + C.ogVat)) : 0;
+        const og = decomposeOG(ogDPP, r.bm, C.pph22, r.ogMargin, r.misc, freightPerUnit, !!C.ogMarginIncludeMisc);
+        const baseIDR = og.cifBase;
+        const baseJPY = (C.fxRate>0 ? baseIDR / C.fxRate : 0);
+        const wJPY = r.wholesaleJPY||0;
+        const wIDR = wJPY * (C.fxRate||0);
+        const deltaIDR = baseIDR - wIDR;
+        const deltaJPY = baseJPY - wJPY;
+        const st = (deltaIDR<0)?'NG':'OK';
+        const qty = r.qty||0;
+        L.push([
+          r.name, qty, r.final, r.final*qty, freightPerUnit, wJPY, wIDR, wIDR*qty,
+          deltaIDR, deltaIDR*qty,
+          ogIncl, m.monoEffective, ogDPP, (ogIncl-ogDPP), og.cifTotal, baseJPY, og.duty, og.pph22Amt, r.misc, og.marginAmt,
+          baseIDR, baseJPY, deltaIDR, deltaJPY, m.monoDPP, st
+        ].join(','));
+      });
+      const csv = "\uFEFF"+L.join('\r\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'reverse_solver_A-E_common_tax_fx_v13.csv';
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function saveState(){
+      const C = getCommon();
+      const rows = readRows();
+      const payload = {
+        C: {
+          ogVatPct: +$('ogVatPct_common').value||11,
+          monoVatPct: +$('monoVatPct_common').value||11,
+          pph42Pct: +$('pph42Pct_common').value||2,
+          pph22Pct: +$('pph22Pct_common').value||2.5,
+          fxRate: +$('fxRate').value||110,
+          freightJPY: +$('freightTotalJPY').value||0,
+          ogMarginIncludeMisc: !!($('ogMarginBaseIncludesMisc')?.checked)
+        },
+        rows
+      };
+      try{
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        alert('保存しました');
+      }catch(e){
+        alert('保存に失敗しました: ' + e);
+      }
+    }
+    function loadState(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw){ alert('保存データがありません'); return; }
+        const obj = JSON.parse(raw);
+        renderRows(obj);
+        alert('読み込み完了');
+      }catch(e){
+        alert('読み込みに失敗しました: ' + e);
+      }
+    }
+    function resetState(){
+      localStorage.removeItem(STORAGE_KEY);
+      renderRows();
+      alert('初期化しました');
+    }
+
+    document.addEventListener('input',(e)=>{
+      if(/^en_|^qy_|^fn_|^wb_/.test(e.target.id) || ['fxRate'].includes(e.target.id)){
+        updateInputTotals();
+      setupCommaInputs();
+      }
+    });
+    document.getElementById('calcBtn').addEventListener('click', solve);
+    document.getElementById('ogMarginBaseIncludesMisc').addEventListener('change', solve);
+    document.getElementById('csvBtn').addEventListener('click', toCSV);
+    document.getElementById('stmtBtn').addEventListener('click', buildStatement);
+    document.getElementById('stmtBuildBtn').addEventListener('click', buildStatement);
+    document.getElementById('stmtPdfBtn').addEventListener('click', exportStatementPDF);
+    document.getElementById('saveBtn').addEventListener('click', saveState);
+    document.getElementById('loadBtn').addEventListener('click', loadState);
+    document.getElementById('resetBtn').addEventListener('click', resetState);
+
+    (function init(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(raw){
+          renderRows(JSON.parse(raw));
+        }else{
+          renderRows();
+        }
+      }catch{
+        renderRows();
+      }
+    })();
+  
+    // --- v1.9: 設定JSONの書き出し／読み込み ---
+    
+    function exportSettingsJSON(){
+      // UIの現在値から設定を収集（%はUI表示そのままの単位で保存）
+      const rowsDec = readRows(); // bm/ogMargin は 0-1 の小数
+      const rowsUI = rowsDec.map(r => ({
+        ...r,
+        bm: (r.bm ?? 0) * 100,
+        ogMargin: (r.ogMargin ?? 0) * 100
+      }));
+      const payload = {
+        meta: { format: 'ui-pct', app: 'revSolver', ver: '1.9.2' },
+        C: {
+          ogVatPct: +($('ogVatPct_common')?.value||11),
+          monoVatPct: +($('monoVatPct_common')?.value||11),
+          pph42Pct: +($('pph42Pct_common')?.value||2),
+          pph22Pct: +($('pph22Pct_common')?.value||2.5),
+          fxRate: +($('fxRate')?.value||110),
+          freightJPY: readInt('freightTotalJPY')||0,
+          ogMarginIncludeMisc: !!($('ogMarginBaseIncludesMisc')?.checked)
+        },
+        rows: rowsUI
+      };
+      try{
+        const ts = (function(){
+          const d = new Date();
+          const p = n=>String(n).padStart(2,'0');
+          return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+        })();
+        const json = JSON.stringify(payload, null, 2);
+        const blob = new Blob([json], {type:'application/json;charset=utf-8;'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `reverse_solver_settings_${ts}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }catch(e){
+        alert('JSON書き出しに失敗しました: ' + e);
+      }
+    }
+function triggerImportJson(){
+      const input = $('importJsonFile');
+      if(input){ input.click(); }
+    }
+
+    
+    function handleImportJsonFile(e){
+      const file = e?.target?.files?.[0];
+      if(!file){ alert('ファイルが選択されていません'); return; }
+const reader = new FileReader();
+      reader.onload = function(){
+        try{
+          const obj = JSON.parse(reader.result);
+          // 期待する形: { C: {...}, rows: [...] }
+          if(!obj || typeof obj !== 'object' || !obj.rows){
+            throw new Error('想定外のJSON形式です（rowsが見つかりません）');
+          }
+          renderRows(obj);
+          try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); }catch{}
+          alert('JSON読み込みが完了しました');
+        }catch(err){
+          alert('JSON読み込みに失敗しました: ' + err.message);
+        }finally{
+          // 同じファイルを連続選択できるように初期化
+          try{ e.target.value = ''; }catch{}
+        }
+      };
+      reader.onerror = function(){
+        alert('ファイル読込エラーが発生しました');
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    // 既存イベント登録の後に追加
+    try{
+      document.getElementById('exportJsonBtn')?.addEventListener('click', exportSettingsJSON);
+      document.getElementById('importJsonBtn')?.addEventListener('click', triggerImportJson);
+      document.getElementById('importJsonFile')?.addEventListener('change', handleImportJsonFile);
+    }catch{}
+
+</script>
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img alt="Logo" src="data:image/png;base64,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" style="height:28px;"/></div>
+</body>
+</html>

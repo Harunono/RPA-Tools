@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>コンテナ積載計算ツール v8（5製品・上載禁止・費用最小・平面図表示）</title>
+<style>
+  /* === Top toolbar for save/load/export buttons === */
+  .topbar { position:sticky; top:0; z-index:50; background:#0b1426; border-bottom:1px solid var(--border); }
+  .topbar .inner { max-width:1240px; margin:0 auto; padding:8px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .topbar .title { font-weight:700; margin-right:8px; }
+  .topbar .btn { padding:8px 12px; }
+  .topbar small { color:var(--muted); margin-left:auto; }
+
+  :root { --bg:#0f172a; --card:#111827; --muted:#9ca3af; --text:#e5e7eb; --border:#374151; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; background:var(--bg); color:var(--text); font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Noto Sans,"Helvetica Neue",Arial; min-height:100vh; }
+  .container { max-width:1240px; margin:24px auto; padding:0 16px 160px; position:relative; }
+  h1 { font-size:1.6rem; margin:0 0 8px; }
+  p.lead { color:var(--muted); margin:0 0 16px; }
+  .grid { display:grid; gap:16px; }
+  @media(min-width:1200px){ .grid{ grid-template-columns:1.25fr 1fr; } }
+  .card { background:linear-gradient(180deg,#111827,#0b1220); border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  .card h2 { margin:0 0 12px; font-size:1.1rem; }
+  .row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .row2 { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .row4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  label { display:block; color:var(--muted); font-size:.9rem; margin-bottom:4px; }
+  input[type="number"], select { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:#0a1020; color:#e5e7eb; outline:none; }
+  input[type="checkbox"] { transform: scale(1.1); margin-right:6px; }
+  .btn { display:inline-block; padding:10px 16px; border-radius:10px; border:1px solid var(--border); background:#12213b; color:white; cursor:pointer; font-weight:600; }
+  .btn.primary { background:#12361d; border-color:#1f6b3b; }
+  .btn.primary:hover { background:#174a2b; }
+  .btn.ghost { background:transparent; }
+  .hint { color:#9ca3af; font-size:.85rem; }
+  .ok { color:#86efac; }
+  .ng { color:#ef4444; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; }
+  th,td { border:1px solid var(--border); padding:8px; text-align:right; font-variant-numeric:tabular-nums; }
+  th { background:#0e1629; text-align:center; }
+  .pCard { border:1px dashed var(--border); border-radius:12px; padding:10px; margin-top:10px; }
+  .pHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .logo { position:fixed; right:12px; bottom:12px; width:200px; opacity:.95; pointer-events:none; }
+  .tag { display:inline-block; padding:2px 8px; border-radius:999px; background:#0c2a17; border:1px solid #1f6b3b; color:#b1f0c5; font-size:.75rem; }
+  .err { color:#ef4444; margin-top:8px; }
+  .layerCanvas { border:1px solid var(--border); background:#0a1020; border-radius:8px; display:block; margin:8px 0; }
+  details.layer > summary { cursor:pointer; margin-top:8px; }
+  .legend { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .swatch { width:14px; height:14px; border-radius:3px; display:inline-block; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="inner">
+    <span class="title">保存/読み込み & 書き出し</span>
+    <button class="btn ghost" id="tb_saveLocalBtn">保存（ブラウザ）</button>
+    <button class="btn ghost" id="tb_loadLocalBtn">読み込み（ブラウザ）</button>
+    <button class="btn ghost" id="tb_clearLocalBtn">クリア（ブラウザ）</button>
+    <button class="btn ghost" id="tb_exportJsonBtn">JSON書き出し</button>
+    <button class="btn ghost" id="tb_importJsonBtn">JSON読み込み</button>
+    <button class="btn ghost" id="tb_exportCsvBtn" disabled>CSVエクスポート</button>
+    <small>（計算後にCSVが有効になります）</small>
+    <input type="file" id="tb_importJsonFile" accept="application/json" style="display:none" />
+  </div>
+</div>
+
+  <div class="container">
+    <h1>コンテナ積載計算ツール v8 <span class="tag">5製品・上載禁止・費用最小・平面図表示</span></h1>
+    <p class="lead">A〜Eを同一コンテナに混在させつつ、指定単価で<strong>総費用を最小化</strong>。各コンテナの<strong>平面図（Top view）</strong>で「どこに何が置かれているか」を表示します。</p>
+
+    <div class="grid">
+      <div class="card">
+        <h2>入力</h2>
+        <div class="row2">
+          <div>
+            <label>単位</label>
+            <select id="unit">
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+              <option value="m" selected>m</option>
+            </select>
+          </div>
+          <div>
+            <label>回転（6方向）</label>
+            <div class="hint">※ 回転の可否は<strong>製品ごと</strong>に設定できます。</div>
+          </div>
+        </div>
+
+        <div id="products"></div>
+
+        <h2 style="margin-top:14px">コンテナ・費用</h2>
+        <div class="row2">
+          <div>
+            <label>安全余裕（L/W/H別・合計mm）</label>
+            <div class="row" style="grid-template-columns:repeat(3,1fr);gap:8px;">
+              <div><label>L</label><input type="number" id="marginL" min="0" step="1" value="0" /></div>
+              <div><label>W</label><input type="number" id="marginW" min="0" step="1" value="0" /></div>
+              <div><label>H</label><input type="number" id="marginH" min="0" step="1" value="0" /></div>
+            </div>
+            <div class="hint">※ 片側×2の「合計」を入力（例：左右に各30mmならW=60）。</div>
+          </div>
+          <div>
+            <label>最適化モード</label>
+            <select id="optMode">
+              <option value="cost" selected>最小費用（サイズ自動選定）</option>
+              <option value="count">最小本数（参考）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row4" style="margin-top:8px">
+          <div>
+            <label>20ft DRY 単価</label>
+            <input type="number" id="cost20" step="1" value="100">
+          </div>
+          <div>
+            <label>40ft DRY 単価</label>
+            <input type="number" id="cost40" step="1" value="160">
+          </div>
+          <div>
+            <label>40ft High Cube 単価</label>
+            <input type="number" id="cost40hc" step="1" value="180">
+          </div>
+          <div>
+            <label>サイズ混在</label>
+            <select id="mixSizes">
+              <option value="yes" selected>許可（効率近似）</option>
+              <option value="no">禁止（単一サイズから最安を選択）</option>
+            </select>
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label>ドア通過チェック</label>
+            <select id="doorCheck">
+              <option value="on" selected>有効</option>
+              <option value="off">無効</option>
+            </select>
+            <div class="hint">※ ドア有効寸法＝標準ドア − (W/Hの余白)。標準：20/40DRY 幅2340×高2280、40HC 幅2340×高2585（目安）。</div>
+          </div>
+          <div>
+            <label>備考</label>
+            <div class="hint">※ 倒し入れや斜め通過は考慮しない**直交通過**チェック。</div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px">
+          <button class="btn primary" id="calcBtn">計算（費用最小）</button>
+          <button class="btn ghost" id="resetBtn">リセット</button>
+        </div>
+        <div id="error" class="err"></div>
+      </div>
+
+      <div class="card">
+        <h2>結果</h2>
+        <div id="summary" class="hint">「計算（費用最小）」を押してください。</div>
+        <div id="tables"></div>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:8px">※ 近似解です。実運用では固定・荷重・ドア開口・通関要件等をご確認ください。単価は目安値です。</div>
+  </div>
+
+  <script>
+(function(){
+  const CONTAINERS = {
+    "20DRY": { key:"20DRY", name: "20ft DRY", L: 5898, W: 2352, H: 2393 },
+    "40DRY": { key:"40DRY", name: "40ft DRY", L: 12032, W: 2352, H: 2393 },
+    "40HC" : { key:"40HC",  name: "40ft High Cube", L: 12032, W: 2352, H: 2698 }
+  };
+  const letters = ["A","B","C","D","E"];
+  const COLORS = { "製品A":"#22c55e", "製品B":"#3b82f6", "製品C":"#f472b6", "製品D":"#f59e0b", "製品E":"#a78bfa" };
+  // 標準ドア寸法（目安, mm）
+  const DOOR_OPENINGS = {
+    "20DRY": { W: 2340, H: 2280 },
+    "40DRY": { W: 2340, H: 2280 },
+    "40HC":  { W: 2340, H: 2585 }
+  };
+  function getDoorDims(cType, doorCheck, margins){
+    if(!doorCheck) return null;
+    const d = DOOR_OPENINGS[cType];
+    if(!d) return null;
+    return { W: Math.max(0, d.W - (margins?.W||0)), H: Math.max(0, d.H - (margins?.H||0)) };
+  }
+
+
+  function unitToMM(v,u){ const x=Number(v); if(!isFinite(x)||x<=0) return NaN; return u==='mm'?x:u==='cm'?x*10:x*1000; }
+  function fmt(n){ return new Intl.NumberFormat('ja-JP',{ maximumFractionDigits:2 }).format(n); }
+
+  function getOrientations(d, allow, doorDims){
+    const o=[
+      {l:d.l,w:d.w,h:d.h,lab:'L×W×H'},
+      {l:d.l,w:d.h,h:d.w,lab:'L×H×W'},
+      {l:d.w,w:d.l,h:d.h,lab:'W×L×H'},
+      {l:d.w,w:d.h,h:d.l,lab:'W×H×L'},
+      {l:d.h,w:d.l,h:d.w,lab:'H×L×W'},
+      {l:d.h,w:d.w,h:d.l,lab:'H×W×L'}
+    ];
+    const base = allow?o:[o[0]];
+    if(!doorDims) return base;
+    return base.filter(v => v.w <= doorDims.W && v.h <= doorDims.H);
+  }
+
+  function makeProductCard(letter, defaults){
+    const div = document.createElement('div');
+    div.className = 'pCard';
+    div.innerHTML = `
+      <div class="pHeader">
+        <strong>製品${letter}</strong>
+        <label class="hint" style="display:flex;align-items:center;">
+          <input type="checkbox" id="p${letter}noTop">
+          この製品の上に積載禁止（この層より上に何も載せない）
+        </label>
+        <label class="hint" style="display:flex;align-items:center;">
+          <input type="checkbox" id="p${letter}rot" checked>
+          回転（6方向）を許可
+        </label>
+      </div>
+      <div class="row">
+        <div><label>幅W</label><input type="number" id="p${letter}w" step="0.001" ${defaults.w!==null?'value="'+defaults.w+'"':''}></div>
+        <div><label>高H</label><input type="number" id="p${letter}h" step="0.001" ${defaults.h!==null?'value="'+defaults.h+'"':''}></div>
+        <div><label>長L</label><input type="number" id="p${letter}l" step="0.001" ${defaults.l!==null?'value="'+defaults.l+'"':''}></div>
+      </div>
+      <div class="row2">
+        <div><label>数量</label><input type="number" id="p${letter}q" step="1" ${defaults.q!==null?'value="'+defaults.q+'"':''}></div>
+        <div><label>許容積み上げ段数（上方向）</label><input type="number" id="p${letter}maxH" step="1" min="1" ${defaults.maxH!==null?'value="'+defaults.maxH+'"':''}></div>
+      </div>`;
+    return div;
+  }
+
+  function buildProductCards(){
+    const root = document.getElementById('products');
+    root.innerHTML = '';
+    const defs = [
+      {w:0.54,h:0.30,l:8.0,q:60,maxH:9999},
+      {w:null,h:null,l:null,q:null,maxH:null},
+      {w:null,h:null,l:null,q:null,maxH:null},
+      {w:null,h:null,l:null,q:null,maxH:null},
+      {w:null,h:null,l:null,q:null,maxH:null},
+    ];
+    letters.forEach((L,idx)=> root.appendChild(makeProductCard(L, defs[idx])));
+  }
+
+  function readProduct(letter, unit){
+    const w=unitToMM(document.getElementById(`p${letter}w`).value, unit);
+    const h=unitToMM(document.getElementById(`p${letter}h`).value, unit);
+    const l=unitToMM(document.getElementById(`p${letter}l`).value, unit);
+    const q=Number(document.getElementById(`p${letter}q`).value);
+    const m=Number(document.getElementById(`p${letter}maxH`).value);
+    const noTop = !!document.getElementById(`p${letter}noTop`).checked;
+    const rot = !!document.getElementById(`p${letter}rot`).checked;
+    const exists=[w,h,l,q].some(v=>isFinite(v)&&v>0);
+    if(!exists) return null;
+    if(![w,h,l,q].every(x=>isFinite(x)&&x>0)) return {error:`製品${letter}の入力が不完全です`};
+    return {name:`製品${letter}`, dims:{w,h,l}, qty:q, maxLayers:isFinite(m)&&m>0?m:Infinity, noTop:noTop, rot:rot};
+  }
+
+  function layerHeights(products, doorDims){
+    const set=new Set();
+    products.forEach(p=>getOrientations(p.dims, !!p.rot, doorDims).forEach(o=>set.add(o.h)));
+    return Array.from(set).sort((a,b)=>a-b);
+  }
+
+  function planLayer(products, usedLayers, usable, layerH, doorDims){
+    let remainingL = usable.L;
+    const rows=[];
+    const tempQty = products.map(p=>p.qty);
+    const touched = new Set();
+
+    function bestRow(){
+      let best=null;
+      for(let i=0;i<products.length;i++){
+        const p=products[i];
+        if(tempQty[i]<=0) continue;
+        if(usedLayers[i] >= (isFinite(p.maxLayers)?p.maxLayers:1e9)) continue;
+        const opts = getOrientations(p.dims, !!p.rot, doorDims).filter(o=>o.h===layerH);
+        for(const o of opts){
+          const nAcross = Math.floor(usable.W / o.w);
+          if(nAcross<=0) continue;
+          const perRow = nAcross;
+          const rowLen = o.l;
+          if(rowLen>remainingL) continue;
+          const density = perRow / rowLen;
+          if(!best || density>best.density) best={idx:i,o,nAcross,perRow,rowLen,density};
+        }
+      }
+      return best;
+    }
+
+    while(true){
+      const br=bestRow();
+      if(!br) break;
+      const maxRowsByLength = Math.floor(remainingL / br.rowLen);
+      const needRows = Math.ceil(tempQty[br.idx] / br.perRow);
+      const rowsToPlace = Math.min(maxRowsByLength, needRows);
+      if(rowsToPlace<=0) break;
+      const placeCount = Math.min(tempQty[br.idx], rowsToPlace*br.perRow);
+      rows.push({ idx:br.idx, o:br.o, nAcross:br.nAcross, rows:rowsToPlace, perRow:br.perRow, count:placeCount, rowLen:br.rowLen });
+      tempQty[br.idx] -= placeCount;
+      remainingL -= rowsToPlace * br.rowLen;
+      touched.add(br.idx);
+      if(remainingL<=0) break;
+    }
+    if(rows.length===0) return null;
+    return {rows, heightUsed: layerH, touched: Array.from(touched)};
+  }
+
+  function simulateOneContainer(products, usable, doorDims){
+    const usedLayers = products.map(_=>0);
+    let remH = usable.H;
+    const byProd = {}; products.forEach(p=>byProd[p.name]=0);
+    const detail = [];
+    while(remH>0){
+      const heights = layerHeights(products.filter((p,i)=>p.qty>0 && usedLayers[i] < (isFinite(p.maxLayers)?p.maxLayers:1e9)), doorDims).filter(h=>h<=remH);
+      if(!heights.length) break;
+      let best=null, bestH=null, bestCount=-1, bestForcesStop=false;
+      for(const h of heights){
+        const pl = planLayer(products, usedLayers, { L:usable.L, W:usable.W, H:remH }, h, doorDims);
+        if(!pl) continue;
+        const cnt = pl.rows.reduce((a,r)=>a+r.count,0);
+        const touchesNoTop = pl.touched.some(i => products[i].noTop);
+        let forcesStop = touchesNoTop;
+        if(cnt > bestCount || (cnt===bestCount && best!==null && bestForcesStop && !forcesStop)){
+          bestCount=cnt; best=pl; bestH=h; bestForcesStop=forcesStop;
+        } else if (best===null){
+          bestCount=cnt; best=pl; bestH=h; bestForcesStop=forcesStop;
+        }
+      }
+      if(!best || bestCount<=0) break;
+      best.rows.forEach(r=>{
+        products[r.idx].qty = Math.max(0, products[r.idx].qty - r.count);
+        byProd[products[r.idx].name] = (byProd[products[r.idx].name]||0) + r.count;
+      });
+      best.touched.forEach(i=>{ usedLayers[i] += 1; });
+      detail.push({h:bestH, rows:best.rows});
+      remH -= best.heightUsed;
+      if(best.touched.some(i => products[i].noTop)) break;
+    }
+    const totalCount = Object.values(byProd).reduce((a,b)=>a+b,0);
+    return totalCount>0 ? { byProd, detail, remH, totalCount, names: products.map(p=>p.name) } : null;
+  }
+
+  function simulateAllOfType(baseProducts, cType, margins, doorCheck){
+    const cdim = CONTAINERS[cType];
+    const usable = { L:Math.max(0, cdim.L - margins.L), W:Math.max(0, cdim.W - margins.W), H:Math.max(0, cdim.H - margins.H) };
+    const doorDims = getDoorDims(cType, doorCheck, margins);
+    const products = baseProducts.map(p=>({name:p.name, dims:{...p.dims}, qty:p.qty, maxLayers:p.maxLayers, noTop:p.noTop, rot:p.rot}));
+    const containers=[];
+    let guard=1000;
+    while(products.some(p=>p.qty>0) && guard-- > 0){
+      const res = simulateOneContainer(products, usable, doorDims);
+      if(!res || res.totalCount===0) break;
+      containers.push({ ...res, type:cType, usable });
+    }
+    return { containers, usable };
+  }
+
+  function drawLayerPlan(canvas, usable, layer, names){
+    const ctx = canvas.getContext('2d');
+    const maxW = 760;
+    const scale = maxW / usable.L;
+    const widthPx = Math.max(340, Math.min(maxW, usable.L * scale));
+    const heightPx = Math.max(140, usable.W * scale);
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    ctx.fillStyle = '#0a1020';
+    ctx.fillRect(0,0,widthPx,heightPx);
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 2; ctx.strokeRect(0.5,0.5, widthPx-1, heightPx-1);
+
+    let x=0;
+    layer.rows.forEach(rset=>{
+      const itemL = rset.o.l * scale;
+      const itemW = rset.o.w * scale;
+      const perRow = rset.nAcross;
+      const total = rset.count;
+      const rows = rset.rows;
+      const fullRows = Math.floor(total / perRow);
+      const remainder = total - fullRows*perRow;
+      const colorName = names[rset.idx] || '';
+      const color = ({"製品A":"#22c55e","製品B":"#3b82f6","製品C":"#f472b6","製品D":"#f59e0b","製品E":"#a78bfa"})[colorName] || '#94a3b8';
+      const occupyW = perRow * itemW;
+      const leftover = heightPx - occupyW;
+      const offsetY = Math.max(0, leftover/2);
+
+      for(let ri=0; ri<rows; ri++){
+        const itemsThisRow = ri < fullRows ? perRow : (ri===fullRows ? (remainder||0) : 0);
+        if(itemsThisRow===0){ x += itemL; continue; }
+        for(let ci=0; ci<itemsThisRow; ci++){
+          const y = offsetY + ci * itemW;
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = color;
+          ctx.fillRect(x+1, y+1, itemL-2, itemW-2);
+          ctx.globalAlpha = 1.0;
+          ctx.strokeStyle = '#0b1220';
+          ctx.strokeRect(x+1, y+1, itemL-2, itemW-2);
+        }
+        ctx.fillStyle = '#e5e7eb';
+        const letter = (colorName||'').slice(-1);
+        const fontSize = Math.max(10, Math.min(16, itemW*0.5));
+        ctx.font = `${fontSize}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(letter, x + itemL/2, offsetY + Math.min(itemW*perRow, heightPx)/2);
+        x += itemL;
+      }
+    });
+  }
+
+  function renderContainers(title, plan, type, totalCost){
+    const d = document.createElement('div');
+    const conts = plan.containers;
+    const tbl = document.createElement('table');
+    let head = '<thead><tr><th>コンテナ#</th><th>種類</th>';
+    letters.forEach(L => head += `<th>${'製品'+L}</th>`);
+    head += '<th>残高(mm)</th></tr></thead>';
+    tbl.innerHTML = head + '<tbody></tbody>';
+    const tb = tbl.querySelector('tbody');
+    conts.forEach((c,i)=>{
+      let row = `<td>${i+1}</td><td>${c.type||type}</td>`;
+      letters.forEach(L => { row += `<td>${c.byProd['製品'+L]||0}</td>`; });
+      row += `<td>${fmt(c.remH)}</td>`;
+      const tr=document.createElement('tr');
+      tr.innerHTML = row;
+      tb.appendChild(tr);
+    });
+    const sumRow = document.createElement('div');
+    sumRow.className = "ok";
+    sumRow.style.marginTop = "6px";
+    sumRow.textContent = `合計：${conts.length} 本 ／ 総費用 ≈ ${fmt(totalCost)}（入力単価の単位）`;
+    d.innerHTML = `<h3>${title}</h3>`;
+    d.appendChild(tbl);
+    d.appendChild(sumRow);
+
+    const legend = document.createElement('div');
+    legend.className = 'legend';
+    Object.entries({ "製品A":"#22c55e","製品B":"#3b82f6","製品C":"#f472b6","製品D":"#f59e0b","製品E":"#a78bfa" }).forEach(([name,color])=>{
+      const span = document.createElement('span');
+      span.innerHTML = `<i class="swatch" style="background:${color}"></i>${name}`;
+      legend.appendChild(span);
+    });
+    d.appendChild(legend);
+
+    conts.forEach((c,i)=>{
+      const wrap = document.createElement('details');
+      wrap.className = 'layer';
+      wrap.open = (i===0);
+      const sum = document.createElement('summary');
+      sum.textContent = `コンテナ #${i+1} の平面図（種類: ${c.type}、層数: ${c.detail.length}）`;
+      wrap.appendChild(sum);
+      c.detail.forEach((layer, li)=>{
+        const label = document.createElement('div');
+        label.className = 'hint';
+        label.textContent = `レイヤー ${li+1}（高さ=${fmt(layer.h)} mm）`;
+        const canvas = document.createElement('canvas');
+        canvas.className = 'layerCanvas';
+        wrap.appendChild(label);
+        wrap.appendChild(canvas);
+        drawLayerPlan(canvas, c.usable, layer, c.names||[] );
+      });
+      d.appendChild(wrap);
+    });
+    return d;
+  }
+
+  function calc(){
+    const error = document.getElementById('error');
+    error.textContent = "";
+    try{
+      const unit=document.getElementById('unit').value;
+      const marginL=Math.max(0, Number(document.getElementById('marginL').value));
+      const marginW=Math.max(0, Number(document.getElementById('marginW').value));
+      const marginH=Math.max(0, Number(document.getElementById('marginH').value));
+      const margins={L:marginL,W:marginW,H:marginH};
+      const doorCheck=document.getElementById('doorCheck').value==='on';
+      const mode=document.getElementById('optMode').value;
+      const mixSizes=document.getElementById('mixSizes').value==='yes';
+      const cost20=Number(document.getElementById('cost20').value||'0');
+      const cost40=Number(document.getElementById('cost40').value||'0');
+      const cost40hc=Number(document.getElementById('cost40hc').value||'0');
+
+      const summary=document.getElementById('summary');
+      const tables=document.getElementById('tables');
+      summary.innerHTML=""; tables.innerHTML="";
+      let warnings=[];
+      const base=[];
+      for(const L of letters){
+        const p = readProduct(L, unit);
+        if(p && p.error){ summary.innerHTML='<span class="ng">'+p.error+'</span>'; return; }
+        if(p) base.push(p);
+      }
+      if(!base.length){ summary.innerHTML='<span class="ng">少なくとも1つの製品を正しく入力してください。</span>'; return; }
+
+      const sim20 = simulateAllOfType(base, "20DRY", margins, doorCheck);
+      const sim40 = simulateAllOfType(base, "40DRY", margins, doorCheck);
+      const sim40hc = simulateAllOfType(base, "40HC", margins, doorCheck);
+      function totalCost(sim, unitPrice){ return sim.containers.length * unitPrice; }
+      if(doorCheck){
+        const totalQty = base.reduce((a,p)=>a+p.qty,0);
+        [ ['20DRY',sim20], ['40DRY',sim40], ['40HC',sim40hc] ].forEach(([t,sim])=>{
+          const simQty = sim.containers.reduce((a,c)=> a + c.totalCount, 0);
+          if(simQty===0 && totalQty>0){ warnings.push(`警告：${t} はドア通過制約で積載できません。`); }
+        });
+      }
+
+      let mixedPlan = null, mixedCost = Infinity;
+      if(mixSizes){
+        const prices = { "20DRY":cost20, "40DRY":cost40, "40HC":cost40hc };
+        const remaining = base.map(p=>({name:p.name, dims:{...p.dims}, qty:p.qty, maxLayers:p.maxLayers, noTop:p.noTop, rot:p.rot}));
+        const usable = {
+          "20DRY": { L:Math.max(0, CONTAINERS["20DRY"].L - margins.L), W:Math.max(0, CONTAINERS["20DRY"].W - margins.W), H:Math.max(0, CONTAINERS["20DRY"].H - margins.H) },
+          "40DRY": { L:Math.max(0, CONTAINERS["40DRY"].L - margins.L), W:Math.max(0, CONTAINERS["40DRY"].W - margins.W), H:Math.max(0, CONTAINERS["40DRY"].H - margins.H) },
+          "40HC":  { L:Math.max(0, CONTAINERS["40HC"].L - margins.L), W:Math.max(0, CONTAINERS["40HC"].W - margins.W), H:Math.max(0, CONTAINERS["40HC"].H - margins.H) },
+        };
+        const conts=[];
+        let guard=1000;
+        while(remaining.some(p=>p.qty>0) && guard-- > 0){
+          let bestType=null, bestOne=null, bestCPI=Infinity;
+          for(const t of ["20DRY","40DRY","40HC"]){
+            const work = remaining.map(p=>({name:p.name, dims:{...p.dims}, qty:p.qty, maxLayers:p.maxLayers, noTop:p.noTop, rot:p.rot}));
+            const one = simulateOneContainer(work, usable[t], getDoorDims(t, doorCheck, margins));
+            if(!one || one.totalCount===0) continue;
+            const cpi = prices[t] / one.totalCount;
+            if(cpi < bestCPI){ bestCPI=cpi; bestType=t; bestOne=one; }
+          }
+          if(!bestOne) break;
+          bestOne.detail.forEach(rowset=>{
+            rowset.rows.forEach(r=>{
+              const p = remaining[r.idx];
+              p.qty = Math.max(0, p.qty - r.count);
+            });
+          });
+          conts.push({ ...bestOne, type:bestType, usable:usable[bestType] });
+        }
+        mixedPlan = { containers:conts };
+        mixedCost = conts.reduce((a,c)=> a + (c.type==="20DRY"?cost20:c.type==="40DRY"?cost40:cost40hc), 0);
+      }
+
+      
+      const options = [
+        { label:"単一サイズ（20DRY）", plan:sim20, type:"20DRY", totalCost: totalCost(sim20, cost20) },
+        { label:"単一サイズ（40DRY）", plan:sim40, type:"40DRY", totalCost: totalCost(sim40, cost40) },
+        { label:"単一サイズ（40HC）", plan:sim40hc, type:"40HC", totalCost: totalCost(sim40hc, cost40hc) }
+      ];
+      let best = options.reduce((m,c)=> c.totalCost < m.totalCost ? c : m, options[0]);
+      let mixed = null;
+      if(mixSizes && mixedPlan){
+        mixed = { label:"サイズ混在（効率）", plan:mixedPlan, type:"MIXED", totalCost:mixedCost };
+        if(mixed.totalCost < best.totalCost) best = mixed;
+      }
+
+      // === ensure "推奨プラン" includes ALL requested quantities if possible ===
+      (function(){
+        function coversAll(planObj, baseProducts){
+          if(!planObj || !planObj.containers) return false;
+          const placed = Object.fromEntries(baseProducts.map(b=>[b.name,0]));
+          for(const c of planObj.containers){
+            if(!c || !c.byProd) continue;
+            for(const k in c.byProd){ placed[k] = (placed[k]||0) + (c.byProd[k]||0); }
+          }
+          return baseProducts.every(b => (placed[b.name]||0) >= (b.qty||0));
+        }
+        const full = [];
+        for(const opt of options){ if(coversAll(opt.plan, base)) full.push(opt); }
+        if(mixed && coversAll(mixed.plan, base)) full.push(mixed);
+        if(full.length){
+          best = full.reduce((m,c)=> c.totalCost < m.totalCost ? c : m, full[0]);
+        }else{
+          warnings.push("⚠ 推奨プラン注意：全製品が1回では納まりません。以下は部分積載の最小費用案です。");
+        }
+      })();
+summary.innerHTML = `<div><strong>推奨プラン：</strong>${best.label} ／ <strong>総費用：</strong>${fmt(best.totalCost)} ／ <strong>本数：</strong>${best.plan.containers.length} 本</div>` + (warnings.length? `<div class='hint' style='margin-top:6px'>${warnings.join('<br>')}</div>` : '');
+      tables.appendChild(renderContainers("推奨プランの内訳", best.plan, best.type, best.totalCost));
+      if(best.type!=="20DRY") tables.appendChild(renderContainers("単一サイズ（20DRY）", options[0].plan, "20DRY", options[0].totalCost));
+      if(best.type!=="40DRY") tables.appendChild(renderContainers("単一サイズ（40DRY）", options[1].plan, "40DRY", options[1].totalCost));
+      if(best.type!=="40HC")  tables.appendChild(renderContainers("単一サイズ（40HC）",  options[2].plan, "40HC",  options[2].totalCost));
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "エラー：計算処理で問題が発生しました。入力値をご確認ください。";
+    }
+  }
+
+  
+  // === A) 保存/読み込み & JSON入出力 & CSVエクスポート ===
+  const LS_KEY = "containerCalcV9State";
+
+  function collectState(){
+    const state = {
+      version: "v9-save-csv",
+      unit: document.getElementById('unit').value,
+      
+      marginL: document.getElementById('marginL')?.value ?? "",
+      marginW: document.getElementById('marginW')?.value ?? "",
+      marginH: document.getElementById('marginH')?.value ?? "",
+      doorCheck: document.getElementById('doorCheck')?.value ?? "on",
+      optMode: document.getElementById('optMode').value,
+      mixSizes: document.getElementById('mixSizes').value,
+      cost20: document.getElementById('cost20').value,
+      cost40: document.getElementById('cost40').value,
+      cost40hc: document.getElementById('cost40hc').value,
+      products: []
+    };
+    const letters = ["A","B","C","D","E"];
+    for(const L of letters){
+      const p = {
+        name: "製品"+L,
+        w: document.getElementById(`p${L}w`)?.value ?? "",
+        h: document.getElementById(`p${L}h`)?.value ?? "",
+        l: document.getElementById(`p${L}l`)?.value ?? "",
+        q: document.getElementById(`p${L}q`)?.value ?? "",
+        maxH: document.getElementById(`p${L}maxH`)?.value ?? "",
+        noTop: document.getElementById(`p${L}noTop`)?.checked ?? false,
+        rot: document.getElementById(`p${L}rot`)?.checked ?? true
+      };
+      state.products.push(p);
+    }
+    return state;
+  }
+
+  function applyState(state){
+    if(!state) return;
+    const setVal = (id, v) => { const el=document.getElementById(id); if(el!=null){ el.value = (v ?? ""); } };
+    const setChk = (id, v) => { const el=document.getElementById(id); if(el!=null){ el.checked = !!v; } };
+
+    setVal('unit', state.unit);
+    
+    setVal('marginL', state.marginL);
+    setVal('marginW', state.marginW);
+    setVal('marginH', state.marginH);
+    if((!state.marginL && !state.marginW && !state.marginH) && state.margin!=null){ setVal('marginL', state.margin); setVal('marginW', state.margin); setVal('marginH', state.margin); }
+    setVal('doorCheck', state.doorCheck || 'on');
+    setVal('optMode', state.optMode);
+    setVal('mixSizes', state.mixSizes);
+    setVal('cost20', state.cost20);
+    setVal('cost40', state.cost40);
+    setVal('cost40hc', state.cost40hc);
+
+    const letters = ["A","B","C","D","E"];
+    (state.products||[]).forEach((p,idx)=>{
+      const L = letters[idx];
+      setVal(`p${L}w`, p.w);
+      setVal(`p${L}h`, p.h);
+      setVal(`p${L}l`, p.l);
+      setVal(`p${L}q`, p.q);
+      setVal(`p${L}maxH`, p.maxH);
+      setChk(`p${L}noTop`, p.noTop);
+      setChk(`p${L}rot`, p.rot ?? true);
+    });
+  }
+
+  function saveToLocal(){
+    try{
+      const st = collectState();
+      localStorage.setItem(LS_KEY, JSON.stringify(st));
+      document.getElementById('error').textContent = "保存しました（ブラウザ内）。";
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "保存に失敗しました。";
+    }
+  }
+  function loadFromLocal(){
+    try{
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw){ document.getElementById('error').textContent = "保存データが見つかりません。"; return; }
+      const st = JSON.parse(raw);
+      applyState(st);
+      document.getElementById('error').textContent = "読み込みました（ブラウザ内）。";
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "読み込みに失敗しました。";
+    }
+  }
+  function clearLocal(){
+    try{
+      localStorage.removeItem(LS_KEY);
+      document.getElementById('error').textContent = "保存データを削除しました。";
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "削除に失敗しました。";
+    }
+  }
+
+  function exportJSON(){
+    try{
+      const st = collectState();
+      const blob = new Blob([JSON.stringify(st, null, 2)], {type:"application/json"});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const dt = new Date();
+      const ts = dt.toISOString().replace(/[:.]/g,"-");
+      a.download = `container_calc_inputs_${ts}.json`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 0);
+      document.getElementById('error').textContent = "JSONを書き出しました。";
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "JSON書き出しに失敗しました。";
+    }
+  }
+
+  function importJSONFromFile(file){
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try{
+        const st = JSON.parse(reader.result);
+        applyState(st);
+        document.getElementById('error').textContent = "JSONを読み込みました。";
+      }catch(e){
+        console.error(e);
+        document.getElementById('error').textContent = "JSONの読み込み/解析に失敗しました。";
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function toCsvCell(v){
+    const s = (v===undefined || v===null) ? "" : String(v);
+    if (s.includes('"') || s.includes(',') || s.includes('\n')) {
+      return '"' + s.replace(/"/g,'""') + '"';
+    }
+    return s;
+  }
+
+  function exportCSV(){
+    try{
+      const lines = [];
+      lines.push("# コンテナ積載計算ツール v9（保存・CSV対応）");
+      const ts = new Date().toLocaleString('ja-JP');
+      lines.push(`書き出し時刻,${toCsvCell(ts)}`);
+      lines.push("");
+
+      // 入力パラメータ
+      const st = collectState();
+      lines.push("# 入力パラメータ");
+      lines.push("項目,値");
+      lines.push(`単位,${toCsvCell(st.unit)}`);
+      lines.push(`安全余裕L,${toCsvCell(st.marginL)}`);
+      lines.push(`安全余裕W,${toCsvCell(st.marginW)}`);
+      lines.push(`安全余裕H,${toCsvCell(st.marginH)}`);
+      lines.push(`ドア通過チェック,${toCsvCell(st.doorCheck)}`);
+      lines.push(`最適化モード,${toCsvCell(st.optMode)}`);
+      lines.push(`サイズ混在,${toCsvCell(st.mixSizes)}`);
+      lines.push(`20ft単価,${toCsvCell(st.cost20)}`);
+      lines.push(`40ft単価,${toCsvCell(st.cost40)}`);
+      lines.push(`40HC単価,${toCsvCell(st.cost40hc)}`);
+      st.products.forEach((p,idx)=>{
+        const name = p.name || `製品${String.fromCharCode(65+idx)}`;
+        lines.push("");
+        lines.push(`# ${name}`);
+        lines.push("W,H,L,数量,許容段数,上載禁止,回転許可");
+        lines.push([p.w,p.h,p.l,p.q,p.maxH,p.noTop?"はい":"いいえ",(p.rot??true)?"はい":"いいえ"].map(toCsvCell).join(","));
+      });
+      lines.push("");
+
+      // 概要
+      const summaryText = (document.getElementById('summary')?.innerText || "").trim();
+      if(summaryText){
+        lines.push("# 概要");
+        lines.push(toCsvCell(summaryText));
+        lines.push("");
+      }
+
+      // 結果テーブル群
+      const tablesRoot = document.getElementById('tables');
+      const blocks = tablesRoot ? Array.from(tablesRoot.children) : [];
+      blocks.forEach(block=>{
+        const title = block.querySelector('h3')?.textContent?.trim();
+        const table = block.querySelector('table');
+        const sum = block.querySelector('.ok')?.textContent?.trim();
+        if(title){ lines.push("# " + title); }
+        if(table){
+          const thead = table.querySelector('thead');
+          const headers = thead ? Array.from(thead.querySelectorAll('th')).map(th=>th.textContent.trim()) : [];
+          if(headers.length){ lines.push(headers.map(toCsvCell).join(",")); }
+          const bodyRows = table.querySelectorAll('tbody tr');
+          bodyRows.forEach(tr=>{
+            const cells = Array.from(tr.querySelectorAll('td')).map(td=>td.textContent.trim());
+            lines.push(cells.map(toCsvCell).join(","));
+          });
+        }
+        if(sum){
+          lines.push("");
+          lines.push(toCsvCell(sum));
+        }
+        lines.push("");
+      });
+
+      const blob = new Blob([lines.join("\n")], {type:"text/csv;charset=utf-8"});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      const dt = new Date();
+      const fname = `container_calc_results_${dt.toISOString().replace(/[:.]/g,"-")}.csv`;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 0);
+      document.getElementById('error').textContent = "CSVを書き出しました。";
+    }catch(e){
+      console.error(e);
+      document.getElementById('error').textContent = "CSV書き出しに失敗しました。";
+    }
+  }
+
+  function enableCsvButtonIfAvailable(){
+    const btn = document.getElementById('exportCsvBtn');
+    if(!btn) return;
+    const has = !!document.querySelector('#tables table');
+    btn.disabled = !has;
+  }
+
+  window.addEventListener('DOMContentLoaded', function(){
+    buildProductCards();
+    document.getElementById('calcBtn').addEventListener('click', calc);
+    document.getElementById('resetBtn').addEventListener('click', ()=>window.location.reload());
+    // Toolbar duplicates
+    const tb_save = document.getElementById('tb_saveLocalBtn');
+    const tb_load = document.getElementById('tb_loadLocalBtn');
+    const tb_clear = document.getElementById('tb_clearLocalBtn');
+    const tb_exJson = document.getElementById('tb_exportJsonBtn');
+    const tb_imJson = document.getElementById('tb_importJsonBtn');
+    const tb_imFile = document.getElementById('tb_importJsonFile');
+    const tb_exCsv = document.getElementById('tb_exportCsvBtn');
+
+    if(tb_save) tb_save.addEventListener('click', saveToLocal);
+    if(tb_load) tb_load.addEventListener('click', loadFromLocal);
+    if(tb_clear) tb_clear.addEventListener('click', clearLocal);
+    if(tb_exJson) tb_exJson.addEventListener('click', exportJSON);
+    if(tb_imJson) tb_imJson.addEventListener('click', ()=>tb_imFile?.click());
+    if(tb_imFile) tb_imFile.addEventListener('change', (e)=> importJSONFromFile(e.target.files[0]));
+    if(tb_exCsv) tb_exCsv.addEventListener('click', exportCSV);
+
+    // Keep toolbar CSV button in sync with content availability
+    function syncToolbarCsv(){
+      const has = !!document.querySelector('#tables table');
+      if(tb_exCsv) tb_exCsv.disabled = !has;
+    }
+    syncToolbarCsv();
+    const mo2 = new MutationObserver(syncToolbarCsv);
+    const tablesRoot2 = document.getElementById('tables');
+    if(tablesRoot2) mo2.observe(tablesRoot2, { childList:true, subtree:true });
+
+
+    // Save/Load/Clear/JSON Import-Export
+    const saveBtn = document.getElementById('saveLocalBtn');
+    const loadBtn = document.getElementById('loadLocalBtn');
+    const clearBtn = document.getElementById('clearLocalBtn');
+    const exportJsonBtn = document.getElementById('exportJsonBtn');
+    const importJsonBtn = document.getElementById('importJsonBtn');
+    const importJsonFile = document.getElementById('importJsonFile');
+    const exportCsvBtn = document.getElementById('exportCsvBtn');
+
+    if(saveBtn) saveBtn.addEventListener('click', saveToLocal);
+    if(loadBtn) loadBtn.addEventListener('click', loadFromLocal);
+    if(clearBtn) clearBtn.addEventListener('click', clearLocal);
+    if(exportJsonBtn) exportJsonBtn.addEventListener('click', exportJSON);
+    if(importJsonBtn) importJsonBtn.addEventListener('click', ()=>importJsonFile?.click());
+    if(importJsonFile) importJsonFile.addEventListener('change', (e)=> importJSONFromFile(e.target.files[0]));
+
+    if(exportCsvBtn) exportCsvBtn.addEventListener('click', exportCSV);
+
+    // Enable CSV button when results appear
+    enableCsvButtonIfAvailable();
+    const mo = new MutationObserver(enableCsvButtonIfAvailable);
+    const tablesRoot = document.getElementById('tables');
+    if(tablesRoot) mo.observe(tablesRoot, { childList:true, subtree:true });
+  });
+})();
+</script>
+
+
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img src="data:image/png;base64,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" alt="Logo" style="height:28px;"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  function $(sel, root){ return (root||document).querySelector(sel); }
+  function $all(sel, root){ return Array.from((root||document).querySelectorAll(sel)); }
+
+  // --- Canvas -> Image for printing
+  function cloneNodeForPrint(node){
+    const clone = node.cloneNode(true);
+    const origCan = node.querySelectorAll('canvas');
+    const cloneCan = clone.querySelectorAll('canvas');
+    for(let i=0;i<Math.min(origCan.length, cloneCan.length);i++){
+      const c0 = origCan[i];
+      const c1 = cloneCan[i];
+      try{
+        const img = document.createElement('img');
+        img.decoding = 'sync'; img.loading = 'eager'; img.src = c0.toDataURL('image/png');
+        img.style.maxWidth = '100%';
+        img.style.height = 'auto';
+        img.className = c1.className || '';
+        img.width = c0.width;
+        img.height = c0.height;
+        c1.replaceWith(img);
+      }catch(e){ /* keep canvas if any error */ }
+    }
+    // open all details
+    clone.querySelectorAll('details').forEach(d => d.open = true);
+    return clone;
+  }
+
+  // --- Build / Update print controls dynamically
+  function hasResults(){
+    return !!$('#tables table');
+  }
+
+  function buildPanelOnce(){
+    if ($('#xprint_panel')) return;
+
+    const panel = document.createElement('div');
+    panel.id = 'xprint_panel';
+    panel.style.display = 'none';
+    panel.style.marginTop = '10px';
+    panel.innerHTML = `
+      <h3>印刷</h3>
+      <div class="hint">印刷したい結果にチェックを入れて「結果印刷」を押してください。（推奨：まず「推奨プラン（概要）」と「推奨プランの内訳」を選択）</div>
+      <div id="xprint_opts" style="display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:8px;margin:10px 0;"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn" id="xprint_go" type="button">結果印刷</button>
+        <button class="btn ghost" id="xprint_all" type="button">全選択</button>
+        <button class="btn ghost" id="xprint_none" type="button">全解除</button>
+      </div>
+    `;
+
+    const sum = $('#summary');
+    if (sum && sum.parentNode) {
+      sum.parentNode.insertBefore(panel, sum.nextSibling);
+    } else {
+      // fallback: append near #tables
+      const tables = $('#tables');
+      (tables?.parentNode || document.body).insertBefore(panel, tables || null);
+    }
+
+    // wire buttons
+    $('#xprint_go')?.addEventListener('click', printSelected);
+    $('#xprint_all')?.addEventListener('click', () => {
+      $all('#xprint_opts input[type=checkbox]').forEach(el => el.checked = true);
+    });
+    $('#xprint_none')?.addEventListener('click', () => {
+      $all('#xprint_opts input[type=checkbox]').forEach(el => el.checked = false);
+    });
+  }
+
+  function updatePanel(){
+    buildPanelOnce();
+    const panel = $('#xprint_panel');
+    const opts = $('#xprint_opts');
+    if (!panel || !opts) return;
+
+    opts.innerHTML = '';
+    if (!hasResults()){
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+
+    // Summary Option
+    const labSum = document.createElement('label');
+    labSum.style.display = 'flex';
+    labSum.style.alignItems = 'center';
+    labSum.innerHTML = '<input id="xprint_sum" type="checkbox" checked style="margin-right:6px;">推奨プラン（概要）';
+    opts.appendChild(labSum);
+
+    // Blocks Options
+    const blocks = $all('#tables > div');
+    blocks.forEach((blk, i) => {
+      const title = (blk.querySelector('h3')?.textContent || ('結果ブロック #' + (i+1))).trim();
+      const lab = document.createElement('label');
+      lab.style.display = 'flex';
+      lab.style.alignItems = 'center';
+      lab.innerHTML = '<input class="xprint_block" data-idx="'+i+'" type="checkbox" '+(i===0?'checked':'')+' style="margin-right:6px;">'+title;
+      opts.appendChild(lab);
+    });
+
+    // Enable toolbar button if present
+    const tbBtn = $('#xprint_tbBtn');
+    if (tbBtn) tbBtn.disabled = !hasResults();
+  }
+
+  // --- Toolbar button next to CSV
+  function ensureToolbarButton(){
+    if ($('#xprint_tbBtn')) return;
+    const csvBtn = document.getElementById('tb_exportCsvBtn') || document.getElementById('exportCsvBtn');
+    if (!csvBtn || !csvBtn.parentNode) return;
+    const btn = document.createElement('button');
+    btn.id = 'xprint_tbBtn';
+    btn.className = 'btn ghost';
+    btn.type = 'button';
+    btn.textContent = '結果印刷';
+    btn.disabled = !hasResults();
+    btn.style.marginLeft = '6px';
+    csvBtn.insertAdjacentElement('afterend', btn);
+    btn.addEventListener('click', printSelected);
+  }
+
+  
+  async function _waitForImages(win){
+    try{
+      const imgs = Array.from(win.document.images || []);
+      if(imgs.length === 0) return;
+      await Promise.all(imgs.map(img => {
+        return new Promise(resolve => {
+          if (img.complete) return resolve();
+          img.addEventListener('load', resolve, { once:true });
+          img.addEventListener('error', resolve, { once:true });
+        });
+      }));
+    }catch(e){ /* ignore */ }
+  }
+
+  // --- Printer
+  async function printSelected(){
+    // Ensure any rAF-based drawings finish before we snapshot canvases
+    await new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(res)));
+    if (!hasResults()){
+      const err = document.getElementById('error');
+      if (err) err.textContent = "印刷できる結果がまだありません。先に「計算（費用最小）」を実行してください。";
+      return;
+    }
+    const wantSummary = $('#xprint_sum')?.checked;
+    const selectedIdx = $all('.xprint_block').filter(c => c.checked).map(c => Number(c.dataset.idx));
+    if (!wantSummary && selectedIdx.length === 0){
+      const err = document.getElementById('error');
+      if (err) err.textContent = "印刷対象にチェックを入れてください。";
+      return;
+    }
+
+    const css = `
+      body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", Arial; color:#111; background:#fff; margin:24px; }
+      h1,h2,h3 { margin: 0 0 10px; }
+      .sec { margin-bottom: 22px; }
+      table { border-collapse: collapse; width: 100%; }
+      th, td { border: 1px solid #999; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+      th { background: #f3f4f6; text-align: center; }
+      .hint { color: #333; }
+      @page { size: A4; margin: 14mm; }
+    `;
+
+    const w = window.open('', '_blank');
+    w.document.write('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>計算結果 印刷</title><style>'+css+'</style><style>@media print{ *{-webkit-print-color-adjust:exact; print-color-adjust:exact;} }</style></head><body>');
+
+    const now = new Date().toLocaleString('ja-JP');
+    w.document.write('<div class="sec"><h2>コンテナ積載計算ツール：選択結果の印刷</h2><div class="hint">作成時刻：'+now+'</div></div>');
+
+    if (wantSummary){
+      const sum = $('#summary');
+      if (sum){
+        const wrap = w.document.createElement('div');
+        wrap.className = 'sec';
+        const h = w.document.createElement('h3');
+        h.textContent = '推奨プラン（概要）';
+        wrap.appendChild(h);
+        wrap.appendChild(cloneNodeForPrint(sum));
+        w.document.body.appendChild(wrap);
+      }
+    }
+
+    const blocks = $all('#tables > div');
+    selectedIdx.forEach(i => {
+      const blk = blocks[i];
+      if (!blk) return;
+      const wrap = w.document.createElement('div');
+      wrap.className = 'sec';
+      wrap.appendChild(cloneNodeForPrint(blk));
+      w.document.body.appendChild(wrap);
+    });
+
+    w.document.write('<div class="sec hint" style="margin-top:28px">Copyright 2025 KONGO INDUSTRIES CO LTD.</div>');
+    w.document.write('</body></html>');
+    w.document.close();
+    await _waitForImages(w);
+    try { w.focus(); w.print(); } catch(e) {}
+  }
+
+  // --- Observe #tables changes to refresh controls and enable toolbar button
+  function attachObserver(){
+    const tables = $('#tables');
+    if (!tables || tables._xprint_observed) return;
+    const mo = new MutationObserver(() => {
+      updatePanel();
+      const tbBtn = $('#xprint_tbBtn');
+      if (tbBtn) tbBtn.disabled = !hasResults();
+    });
+    mo.observe(tables, { childList: true, subtree: true });
+    tables._xprint_observed = true;
+  }
+
+  // Init safely without touching existing initializers
+  function init(){
+    ensureToolbarButton();
+    buildPanelOnce();
+    updatePanel();
+    attachObserver();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+</body>
+</html>

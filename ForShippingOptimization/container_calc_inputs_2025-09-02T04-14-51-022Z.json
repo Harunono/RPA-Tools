@@ -1,0 +1,65 @@
+{
+  "version": "v9-save-csv",
+  "unit": "mm",
+  "marginL": "0",
+  "marginW": "0",
+  "marginH": "0",
+  "doorCheck": "on",
+  "optMode": "cost",
+  "mixSizes": "yes",
+  "cost20": "100",
+  "cost40": "160",
+  "cost40hc": "180",
+  "products": [
+    {
+      "name": "製品A",
+      "w": "540",
+      "h": "150",
+      "l": "6100",
+      "q": "60",
+      "maxH": "9999",
+      "noTop": false,
+      "rot": true
+    },
+    {
+      "name": "製品B",
+      "w": "500",
+      "h": "500",
+      "l": "500",
+      "q": "30",
+      "maxH": "9999",
+      "noTop": false,
+      "rot": true
+    },
+    {
+      "name": "製品C",
+      "w": "600",
+      "h": "100",
+      "l": "4500",
+      "q": "30",
+      "maxH": "9999",
+      "noTop": false,
+      "rot": true
+    },
+    {
+      "name": "製品D",
+      "w": "",
+      "h": "",
+      "l": "",
+      "q": "",
+      "maxH": "",
+      "noTop": false,
+      "rot": true
+    },
+    {
+      "name": "製品E",
+      "w": "",
+      "h": "",
+      "l": "",
+      "q": "",
+      "maxH": "",
+      "noTop": false,
+      "rot": true
+    }
+  ]
+}

@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>輸出見積ツール / Export Estimator（A–E｜製品名・製品別 利益率・BM・VAT）＋ 請求書 / Invoice</title>
+<style>
+    :root{--bg:#0f172a;--card:#111827;--muted:#94a3b8;--text:#e5e7eb;--line:#1f2937;--accent:#22c55e;--paper:#ffffff;--ink:#0b1220}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#0b1220,#0e1726 30%,#0b1220 100%);color:var(--text)}
+    header{padding:28px 20px 8px;text-align:center}
+    h1{margin:0;font-size:22px;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:13px;margin-top:6px}
+    main{max-width: 1600px;margin:18px 0 60px 0;padding:0 16px;display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
+    .card{background:rgba(17,24,39,.65);backdrop-filter: blur(8px);border:1px solid var(--line);border-radius:16px;padding:16px}
+    .card h2{margin:0 0 12px;font-size:16px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    label{font-size:12px;color:var(--muted)}
+    input[type="number"], input[type="text"], input[type="date"]{width:100%;padding:10px 12px;margin-top:4px;border:1px solid #263246;background:#0b1220;color:var(--text);border-radius:10px;outline:none}
+    input[type="number"]:focus, input[type="text"]:focus, input[type="date"]:focus{border-color:#3552b6}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    button{padding:10px 14px;border:1px solid var(--line);background:#132037;color:var(--text);border-radius:10px;cursor:pointer}
+    button.primary{background:linear-gradient(135deg,#2563eb,#22c55e);border-color:#1e293b}
+    .kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .kpi .item{background:#0b1220;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .kpi .item .label{font-size:11px;color:var(--muted)}
+    .kpi .item .value{font-size:18px;margin-top:6px}
+    table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+    th,td{border:1px solid var(--line);padding:8px;text-align:right}
+    th{background:#0b1220;color:#cbd5e1}
+    td.left, th.left{text-align:left}
+    .foot{margin-top:10px;color:var(--muted);font-size:12px}
+    .tag{display:inline-block;background:#0b1220;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:11px;color:#a5b4fc}
+    @media (max-width:1100px){main{grid-template-columns:1fr}}
+    /* printable */
+    .doc{width:800px;margin:0 auto;padding:28px;background:var(--paper);color:var(--ink);font-size:12.5px}
+    .doc h1{font-size:20px;margin:0 0 8px}
+    .doc .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+    .doc table{width:100%;border-collapse:collapse;margin-top:12px}
+    .doc th,.doc td{border:1px solid #e5e7eb;padding:8px;text-align:right}
+    .doc th.left,.doc td.left{text-align:left}
+    .doc .small{font-size:11px;color:#475569;margin-top:10px}
+    .doc .sig{margin-top:24px;display:flex;justify-content:space-between;align-items:flex-end}
+    .doc .sig .line{width:280px;border-bottom:1px solid #cbd5e1;height:28px}
+    .en{opacity:.85}
+  </style>
+<style id="wider-inputs-v3">
+  /* Slightly more modest input widths */
+  .grid .item input[type="text"],
+  .grid .item input[type="number"],
+  .grid .item input[type="date"],
+  .grid .item select,
+  .grid .item textarea {
+    width: clamp(200px, 28vw, 380px);
+    max-width: 100%;
+  }
+  #prodTbl input[type="text"],
+  #prodTbl input[type="number"],
+  #prodTbl select {
+    width: clamp(120px, 14vw, 220px);
+    max-width: 100%;
+  }
+  /* Make product name column a bit wider than others but still modest */
+  #prodTbl td.left input[type="text"]{
+    width: clamp(180px, 18vw, 300px);
+  }
+</style>
+</head>
+<body>
+<header>
+<h1>輸出見積ツール / Export Estimator（A–E｜製品名・製品別 利益率・BM・VAT）＋ 請求書 / Invoice</h1>
+<div class="sub">各製品の<strong>製品名</strong>・<strong>利益率%</strong>・<strong>BM%</strong>を個別設定し、CIF→BM→PPh22→雑費→OGマージン→DPP→VAT を計算 / Enter product <strong>names</strong>, per-product <strong>margin%</strong>, and <strong>BM%</strong>; compute CIF→Duty→PPh22→Misc→OG margin→DPP→VAT.</div>
+</header>
+<main>
+<section class="card" id="inputs">
+<h2>入力 / Inputs</h2>
+<div class="tag">製品A〜E（製品名 × JPY/台 × 数量 × 利益率% × BM%） / Products A–E (Name × JPY/unit × Qty × Margin% × BM%)</div>
+<table class="products" id="prodTbl">
+<thead> <tr>
+<th class="left">製品名 / Product</th>
+<th>使用 / Use</th>
+<th>単価（JPY/台）/ Unit (JPY)</th>
+<th>数量 / Qty</th>
+<th>利益率（%）/ Margin %</th>
+<th>BM（%）/ Duty %</th>
+<th>小計（利益込, JPY）/ Subtotal (with Margin, JPY)</th>
+<th>雑費（IDR/台）/ Misc (IDR/unit)</th>
+</tr>
+</thead>
+<tbody></tbody>
+<tfoot>
+<tr>
+<th class="left" colspan="6">製品小計（JPY, 利益込）/ Products Subtotal (JPY, with Margin)</th>
+<th id="productsSubtotalJpy">-</th>
+<th></th>
+</tr>
+</tfoot>
+</table>
+<div class="grid" style="margin-top:6px">
+<div>
+<label>為替（1 JPY = ? IDR）/ FX (1 JPY = ? IDR)
+            <input data-comma="true" id="fxJpyIdr" min="0" type="text" value="110"/>
+</label>
+</div>
+<div>
+<label>コンテナ数 / # of Containers
+            <input id="containerCount" min="0" step="1" type="number" value="1"/>
+</label>
+</div>
+<div>
+<label>コンテナ運賃（JPY/本）/ Freight per Container (JPY)
+            <input data-comma="true" id="freightPerContainerJPY" min="0" type="text" value="500000"/>
+</label>
+</div>
+<div>
+<label>PPh22（%）
+            <input id="pph22Pct" min="0" step="0.01" type="number" value="2.5"/>
+</label>
+</div>
+<div><label>雑費は<strong>製品ごと・1台あたり</strong>の金額を入力してください（下の表に「雑費(IDR/台)」列を追加）。</label></div>
+<div>
+<label>OGのマージン（%）/ OG Margin (%)
+            <input id="ogMarginPct" min="0" step="0.01" type="number" value="5"/>
+</label>
+</div>
+<div style="grid-column:1 / -1;display:flex;align-items:center;gap:8px;">
+<input checked="" id="ogMarginBaseIncludesMisc" type="checkbox"/>
+<label for="ogMarginBaseIncludesMisc">OGマージン計算に<b>雑費を含める</b>（OFFで雑費を含めない）</label>
+</div>
+<div>
+<label>VAT（%）
+            <input id="vatPct" min="0" step="0.01" type="number" value="11"/>
+</label>
+</div>
+</div>
+<div class="btns">
+<button class="primary" id="calcBtn">計算する / Calculate</button>
+<button id="exportBtn">CSV書き出し / Export CSV</button>
+<button id="resetBtn">リセット / Reset</button>
+<button id="saveBtn">保存（設定を記憶） / Save Settings</button>
+<button id="loadBtn">読込（保存内容） / Load Saved</button>
+<button id="exportJsonBtn">設定JSONを書き出し / Export Settings JSON</button>
+<button id="importJsonBtn">設定JSONを読み込み / Import Settings JSON</button>
+<input accept=".json,application/json" id="importFile" style="display:none" type="file"/>
+</div>
+<div class="foot">BMは各製品のCIF按分×製品別BM%で集計 / Duty is summed as (CIF allocation × product-specific duty%).</div>
+<h2 style="margin-top:14px">請求書用 入力（PT.OG → OWNER）/ Invoice Inputs (PT.OG → OWNER)</h2>
+<div class="grid">
+<div>
+<label>PT.OG 社名 / Seller Name
+            <input id="sellerName" type="text" value="PT. OG"/>
+</label>
+</div>
+<div>
+<label>PT.OG NPWP / Tax ID
+            <input id="sellerTax" type="text" value="XX.XXX.XXX.X-XXX.XXX"/>
+</label>
+</div>
+<div>
+<label>PT.OG 住所 / Seller Address
+            <input id="sellerAddr" type="text" value="Jl. Example No.1, Jakarta, Indonesia"/>
+</label>
+</div>
+<div>
+<label>OWNER 名称 / Buyer Name
+            <input id="buyerName" type="text" value="OWNER"/>
+</label>
+</div>
+<div>
+<label>OWNER 住所 / Buyer Address
+            <input id="buyerAddr" type="text" value="Jl. Owner No.8, Bekasi, Indonesia"/>
+</label>
+</div>
+<div>
+<label>請求書番号 / Invoice No.
+            <input id="invNo" type="text" value="INV-OG-2025-001"/>
+</label>
+</div>
+<div>
+<label>請求日 / Invoice Date
+            <input id="invDate" type="date"/>
+</label>
+</div>
+<div>
+<label>支払条件（例：Net 30）/ Payment Terms (e.g., Net 30)
+            <input id="payTerms" type="text" value="Net 30"/>
+</label>
+</div>
+<div>
+<label>備考（任意）/ Notes (optional)
+            <input id="note" type="text" value="価格は税制改定・為替により変動する可能性があります。 / Prices subject to tax changes and FX."/>
+</label>
+</div>
+</div>
+<div class="btns">
+<button id="btnInvoice">請求書プレビュー / Preview Invoice</button>
+</div>
+</section>
+<section class="card" id="outputs">
+<h2>出力 / Outputs</h2>
+<div class="kpi">
+<div class="item">
+<div class="label">全体 DPP（税前, IDR / JPY）/ Total DPP (pre-VAT, IDR / JPY)</div>
+<div class="value" id="finalTotalIdrPre">-</div>
+</div>
+<div class="item">
+<div class="label">全体 VAT額（IDR / JPY）/ Total VAT (IDR / JPY)</div>
+<div class="value" id="vatTotalIdr">-</div>
+</div>
+<div class="item">
+<div class="label">全体 最終（VAT込, IDR / JPY）/ Grand Total (incl. VAT, IDR / JPY)</div>
+<div class="value" id="finalTotalIdrWith">-</div>
+</div>
+<div class="item">
+<div class="label">平均（税前 / VAT込, IDR / JPY /台）/ Avg per Unit (pre / with VAT, IDR / JPY)</div>
+<div class="value" id="finalPerUnitIdrBoth">-</div>
+</div>
+<div class="item">
+<div class="label">トランスファ価格（合計/1台, IDR / JPY）/ Transfer Price (total / per unit, IDR / JPY)</div>
+<div class="value" id="transferPrice">-</div>
+</div>
+</div>
+<h2 style="margin-top:14px">内訳（PT.OG 税前販売価格の構成）/ Breakdown (PT.OG pre-VAT)</h2>
+<table id="breakdownTbl">
+<thead>
+<tr>
+<th class="left">項目 / Item</th>
+<th>合計 / Total</th>
+<th>1台あたり / Per Unit</th>
+<th>通貨 / Currency</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+<h2 style="margin-top:14px">製品別サマリー / Per-Product Summary</h2>
+<table id="productsSummaryTbl">
+<thead>
+<tr>
+<th class="left">製品名 / Product</th>
+<th>数量 / Qty</th>
+<th>利益（IDR / JPY）/ Profit (IDR / JPY)</th>
+<th>CIF価格（IDR / JPY）/ CIF (IDR / JPY)</th>
+<th>BM（IDR / JPY）/ Duty (IDR / JPY)</th>
+<th>PPh22（IDR / JPY）</th>
+<th>雑費（IDR / JPY）/ Misc (IDR / JPY)</th>
+<th>マージン（IDR / JPY）/ Margin (IDR / JPY)</th>
+<th>DPP（IDR / JPY）</th>
+<th>VAT（IDR / JPY）</th>
+<th>最終（IDR / JPY）/ Final (IDR / JPY)</th><th>1台あたり DPP（IDR / JPY）/ DPP per Unit (IDR / JPY)</th><th>1台あたり VAT（IDR / JPY）/ VAT per Unit (IDR / JPY)</th><th>1台あたり 最終（IDR / JPY）/ Final per Unit (IDR / JPY)</th>
+<th>トランスファ価格（IDR / JPY）/ Transfer (IDR / JPY)</th></tr>
+</thead>
+<tbody></tbody>
+</table>
+</section>
+</main>
+<script>
+    const fmtJPY = n => new Intl.NumberFormat('ja-JP', { style:'currency', currency:'JPY', maximumFractionDigits:0 }).format(n);
+    const fmtIDR = n => new Intl.NumberFormat('id-ID', { style:'currency', currency:'IDR', maximumFractionDigits:0 }).format(n);
+    const $ = id => document.getElementById(id);
+
+
+// === Number parsing & auto-comma formatting ===
+function parseNum(val){
+  if(val==null) return 0;
+  if (typeof val !== 'string') val = String(val);
+  // Keep digits and dot only; remove commas and other characters
+  const cleaned = val.replace(/,/g,'').replace(/[^\d.]/g,'');
+  if(cleaned.trim()==='') return 0;
+  return +cleaned;
+}
+
+// Apply comma formatting in-place (for inputs with data-comma)
+function formatWithCommasInput(el){
+  if(!el || !el.value) { return; }
+  const selStart = el.selectionStart;
+  const beforeLen = el.value.length;
+  const num = parseNum(el.value);
+  // Format as integer (currency/qty): no decimals
+  el.value = Math.floor(num).toLocaleString('en-US');
+  // Try to keep caret roughly in place
+  const diff = el.value.length - beforeLen;
+  if(typeof selStart === 'number'){
+    el.setSelectionRange(Math.max(0, selStart + diff), Math.max(0, selStart + diff));
+  }
+}
+
+function formatAllCommaInputs(){
+  document.querySelectorAll('[data-comma]').forEach(formatWithCommasInput);
+}
+
+// Delegate formatting on input and blur
+document.addEventListener('input', (ev)=>{
+  const t = ev.target;
+  if(t && t.matches('[data-comma]')){
+    formatWithCommasInput(t);
+  }
+});
+document.addEventListener('blur', (ev)=>{
+  const t = ev.target;
+  if(t && t.matches && t.matches('[data-comma]')){
+    formatWithCommasInput(t);
+  }
+}, true);
+    
+    // Helpers: pair formatting (IDR / JPY)
+    function fmtPairFromIdr(idr){
+      const fx = Math.max(0, +($("fxJpyIdr")?.value || 0));
+      const jpy = fx > 0 ? idr / fx : 0;
+      return `${fmtIDR(idr)} / ${fmtJPY(jpy)}`;
+    }
+    function fmtPairFromJpy(jpy){
+      const fx = Math.max(0, +($("fxJpyIdr")?.value || 0));
+      const idr = jpy * fx;
+      return `${fmtIDR(idr)} / ${fmtJPY(jpy)}`;
+    }
+
+function todayISO(){
+      const d = new Date();
+      const tzOffset = new Date().getTimezoneOffset();
+      const local = new Date(d.getTime() - tzOffset*60000);
+      return local.toISOString().slice(0,10);
+    }
+
+    const defaultProducts = [
+      {name:'製品A / Product A', enabled:true, price:1000000, qty:5, marginPct:10, miscIdr:0, bmPct:10},
+      {name:'製品B / Product B', enabled:true, price:900000, qty:3, marginPct:12, miscIdr:0, bmPct:5},
+      {name:'製品C / Product C', enabled:false, price:1200000, qty:0, marginPct:8, miscIdr:0, bmPct:15},
+      {name:'製品D / Product D', enabled:false, price:800000, qty:0, marginPct:10, miscIdr:0, bmPct:10},
+      {name:'製品E / Product E', enabled:false, price:700000, qty:0, marginPct:10, miscIdr:0, bmPct:10},
+    ];
+
+    function renderProductRows(){
+      const tbody = document.querySelector('#prodTbl tbody');
+      tbody.innerHTML = '';
+      defaultProducts.forEach((p,idx)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left"><input type="text" id="nm_${idx}" value="${p.name}" /></td>
+          <td style="text-align:center"><input type="checkbox" id="en_${idx}" ${p.enabled?'checked':''} /></td>
+          <td><input type="text" id="pr_${idx}" value="${p.price}" data-comma="true" /></td>
+          <td><input type="text" id="qt_${idx}" value="${p.qty}" data-comma="true" /></td>
+          <td><input type="number" id="mg_${idx}" value="${p.marginPct}" min="0" step="0.01" /></td>
+          <td><input type="number" id="bm_${idx}" value="${p.bmPct}" min="0" step="0.01" /></td>
+          <td id="sub_${idx}">-</td><td><input type="text" id="ms_${idx}" value="${p.miscIdr||0}" data-comma="true" /></td>
+          
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function readProducts(){
+      const list = [];
+      for(let i=0;i<5;i++){
+        const name = (document.getElementById('nm_'+i).value || '').trim() || defaultProducts[i].name;
+        const enabled = document.getElementById('en_'+i).checked;
+        const price = parseNum(document.getElementById('pr_'+i).value);
+        const qty = Math.max(0, parseNum(document.getElementById('qt_'+i).value));
+        const marginPct = Math.max(0, +document.getElementById('mg_'+i).value || 0)/100;
+        const bmPct = Math.max(0, +document.getElementById('bm_'+i).value || 0)/100;
+        const miscIdr = Math.max(0, parseNum(document.getElementById('ms_'+i)?.value || 0));
+
+        const unitWithMargin = price * (1 + marginPct);
+        const subtotalJpy = enabled ? unitWithMargin * qty : 0;
+        list.push({ idx:i, name, enabled, price, qty, marginPct, bmPct, unitWithMargin, subtotalJpy, miscIdr });
+        document.getElementById('sub_'+i).textContent = subtotalJpy ? fmtJPY(subtotalJpy) : '-';
+      }
+      const productsSubtotalJpy = list.reduce((a,b)=>a + (b.enabled ? b.subtotalJpy : 0), 0);
+      const totalQty = list.reduce((a,b)=>a + (b.enabled ? b.qty : 0), 0);
+      document.getElementById('productsSubtotalJpy').textContent = fmtJPY(productsSubtotalJpy);
+      return { list, productsSubtotalJpy, totalQty };
+    }
+
+    function getInputs(){
+      const fx = Math.max(0, parseNum($("fxJpyIdr").value));
+      const containerCount = Math.max(0, +$("containerCount").value || 0);
+      const freightPerContainerJPY = Math.max(0, parseNum($("freightPerContainerJPY").value));
+      const pph22Pct = Math.max(0, +$("pph22Pct").value || 0) / 100;
+      const miscIdr = 0; // per-product misc only
+      const ogMarginPct = Math.max(0, +$("ogMarginPct").value || 0) / 100;
+      const vatPct = Math.max(0, +$("vatPct").value || 0) / 100;
+      const ogMarginIncludeMisc = !!$("ogMarginBaseIncludesMisc")?.checked;
+
+      const inv = {
+        sellerName: $("sellerName").value || "PT. OG",
+        sellerTax: $("sellerTax").value || "",
+        sellerAddr: $("sellerAddr").value || "",
+        buyerName: $("buyerName").value || "OWNER",
+        buyerAddr: $("buyerAddr").value || "",
+        invNo: $("invNo").value || "",
+        invDate: $("invDate").value || todayISO(),
+        payTerms: $("payTerms").value || "",
+        note: $("note").value || ""
+      };
+      return { fx, containerCount, freightPerContainerJPY, pph22Pct, ogMarginPct, vatPct, inv, ogMarginIncludeMisc };
+    }
+
+    function calc(){
+      const I = getInputs();
+      const P = readProducts();
+
+      // 1) CIFベース（JPY）
+      const freightJPY = I.containerCount * I.freightPerContainerJPY;
+      const transferTotalJPY = P.productsSubtotalJpy + freightJPY;  // CIF（JPY）
+      const transferPerUnitJPY = P.totalQty > 0 ? transferTotalJPY / P.totalQty : 0;
+
+      // 2) JPY→IDR 換算
+      const cifTotalIDR = transferTotalJPY * I.fx;
+      const cifPerUnitIDR = P.totalQty > 0 ? transferPerUnitJPY * I.fx : 0;
+
+      // 3) 製品別 CIF按分 & 製品別BM
+      const prodAlloc = P.list.map(p=>{
+        const ratio = (P.productsSubtotalJpy>0 && p.enabled) ? (p.subtotalJpy / P.productsSubtotalJpy) : 0;
+        const cifAllocIdr = ratio * cifTotalIDR;
+        const bmIdr = cifAllocIdr * p.bmPct;
+        return { ...p, ratio, cifAllocIdr, bmIdr };
+      });
+      const bmTotalIDR = prodAlloc.reduce((a,b)=> a + (b.enabled ? b.bmIdr : 0), 0);
+      const miscTotalIDR = P.list.reduce((a,b)=> a + ((b.enabled && b.qty>0) ? (b.miscIdr * b.qty) : 0), 0);
+
+      // 4) PPh22（合算）
+      const pph22IDR = (cifTotalIDR + bmTotalIDR) * I.pph22Pct;
+
+      // 5) 小計・OGマージン・DPP・VAT（マージン計算ベースに「雑費を含める」かどうかを切り替え）
+      const baseNoMiscIDR = cifTotalIDR + bmTotalIDR + pph22IDR;
+      const includeMisc = !!I.ogMarginIncludeMisc;
+      const baseForMarginIDR = includeMisc ? (baseNoMiscIDR + miscTotalIDR) : baseNoMiscIDR;
+
+      const subtotalIDR = baseNoMiscIDR + miscTotalIDR; // 表示用の小計（常に雑費は含む）
+      const ogMarginIDR = baseForMarginIDR * I.ogMarginPct;
+      const dppIDR = baseNoMiscIDR + ogMarginIDR + miscTotalIDR; // 雑費を含めない場合でも後から雑費を加算
+
+      const vatIDR = dppIDR * I.vatPct;
+      const finalWithVATTotalIDR = dppIDR + vatIDR;
+      const finalPerUnitPreVAT = P.totalQty > 0 ? dppIDR / P.totalQty : 0;
+      const finalPerUnitWithVAT = P.totalQty > 0 ? finalWithVATTotalIDR / P.totalQty : 0;
+
+      // 表示 / Display
+      $("finalTotalIdrPre").textContent = fmtPairFromIdr(dppIDR);
+      $("vatTotalIdr").textContent = fmtPairFromIdr(vatIDR);
+      $("finalTotalIdrWith").textContent = fmtPairFromIdr(finalWithVATTotalIDR);
+      $("finalPerUnitIdrBoth").textContent = `${fmtPairFromIdr(finalPerUnitPreVAT)} / ${fmtPairFromIdr(finalPerUnitWithVAT)}`;
+      $("transferPrice").textContent = `${fmtPairFromIdr(cifTotalIDR)} / ${fmtPairFromIdr(cifPerUnitIDR)}`;
+
+      const rows = [
+        {name:'CIF（製品小計+運賃）/ CIF (Products + Freight)', total:cifTotalIDR, unit:cifPerUnitIDR, cur:'IDR / JPY'},
+        {name:'BM（関税, 製品別合算）/ Duty (total)', total:bmTotalIDR, unit:P.totalQty>0?bmTotalIDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'PPh22 Import', total:pph22IDR, unit:P.totalQty>0?pph22IDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'雑費（通関・港湾等）/ Misc', total:miscTotalIDR, unit:P.totalQty>0?miscTotalIDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'小計 / Subtotal', total:subtotalIDR, unit:P.totalQty>0?subtotalIDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'OGマージン / OG Margin', total:ogMarginIDR, unit:P.totalQty>0?ogMarginIDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'DPP（税前）/ DPP (pre-VAT)', total:dppIDR, unit:finalPerUnitPreVAT, cur:'IDR / JPY'},
+        {name:'VAT', total:vatIDR, unit:P.totalQty>0?vatIDR/P.totalQty:0, cur:'IDR / JPY'},
+        {name:'最終（VAT込）/ Grand Total (incl. VAT)', total:finalWithVATTotalIDR, unit:finalPerUnitWithVAT, cur:'IDR / JPY'}
+      ];
+      const tbody = document.querySelector('#breakdownTbl tbody');
+      tbody.innerHTML = '';
+      rows.forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left">${r.name}</td>
+          <td>${fmtPairFromIdr(r.total)}</td><td>${fmtPairFromIdr(r.unit)}</td><td>${r.cur}</td>`;
+        tbody.appendChild(tr);
+      });
+
+      
+      // 製品別サマリー / Per-product table
+      const psTbody = document.querySelector('#productsSummaryTbl tbody');
+      psTbody.innerHTML = '';
+
+      // Precompute totals needed for proportional checks (for sanity)
+      const baseSumForPph22 = prodAlloc.reduce((a,b)=> a + (b.enabled ? (b.cifAllocIdr + b.bmIdr) : 0), 0);
+
+      prodAlloc.forEach(p=>{
+        if(!p.enabled || p.qty<=0) return;
+
+        // 利益（JPY→IDR換算）
+        const profitJpy = Math.max(0, (p.unitWithMargin - p.price)) * p.qty;
+        const profitIdr = profitJpy * I.fx;
+
+        // PPh22: 各製品の(CIF+BM)をベースに税率を適用
+        const pph22Idr = (p.cifAllocIdr + p.bmIdr) * I.pph22Pct;
+
+        // 雑費（1台あたりIDR × 数量）
+        const miscIdrProd = (p.miscIdr||0) * p.qty;
+
+        // マージン計算ベース（設定で雑費を含める／含めない）
+        const baseNoMiscIdr_p = p.cifAllocIdr + p.bmIdr + pph22Idr;
+        const baseForMarginIdr_p = I.ogMarginIncludeMisc ? (baseNoMiscIdr_p + miscIdrProd) : baseNoMiscIdr_p;
+        const marginIdr_p = baseForMarginIdr_p * I.ogMarginPct;
+
+        // DPP・VAT・最終
+        const dppIdr_p = baseNoMiscIdr_p + marginIdr_p + miscIdrProd;
+        const vatIdr_p = dppIdr_p * I.vatPct;
+        const finalIdr_p = dppIdr_p + vatIdr_p;
+        const finalPerUnitIdr_p = p.qty>0 ? (finalIdr_p / p.qty) : 0;
+        const dppPerUnitIdr_p = p.qty>0 ? (dppIdr_p / p.qty) : 0;
+        const vatPerUnitIdr_p = p.qty>0 ? (vatIdr_p / p.qty) : 0;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left">${p.name}</td>
+          <td>${p.qty.toLocaleString('ja-JP')}</td>
+          <td>${fmtPairFromIdr(profitIdr)}</td>
+          <td>${fmtPairFromIdr(p.cifAllocIdr)}</td>
+          <td>${fmtPairFromIdr(p.bmIdr)}</td>
+          <td>${fmtPairFromIdr(pph22Idr)}</td>
+          <td>${fmtPairFromIdr(miscIdrProd)}</td>
+          <td>${fmtPairFromIdr(marginIdr_p)}</td>
+          <td>${fmtPairFromIdr(dppIdr_p)}</td>
+          <td>${fmtPairFromIdr(vatIdr_p)}</td>
+          <td>${fmtPairFromIdr(finalIdr_p)}</td>
+          <td>${fmtPairFromIdr(dppPerUnitIdr_p)}</td>
+          <td>${fmtPairFromIdr(vatPerUnitIdr_p)}</td>
+          <td>${fmtPairFromIdr(finalPerUnitIdr_p)}</td>
+          <td>${fmtPairFromIdr(p.cifAllocIdr)}</td>`;
+        psTbody.appendChild(tr);
+      });
+// 請求書用 / keep for invoice
+      window._last = { ...I, ...P, prodAlloc, miscTotalIDR, dppIDR, vatIDR, finalWithVATTotalIDR };
+      return window._last;
+    }
+
+    function toCSV(r){
+      const L=[]; const P=(k,v)=>L.push(`${k},${v}`);
+      P('--- 製品別 / Per Product (JPY with margin & duty per-product) ---','');
+      r.prodAlloc.forEach(p=>{
+        if(!p.enabled || p.qty<=0) return;
+        P(p.name+' 単価(原価JPY)/Unit(JPY, base)', p.price);
+        P(p.name+' 利益率%/Margin%', (p.marginPct*100).toFixed(2));
+        P(p.name+' 単価(利益込JPY)/Unit(with margin, JPY)', p.unitWithMargin);
+        P(p.name+' 数量/Qty', p.qty);
+        P(p.name+' 小計(JPY)/Subtotal', p.subtotalJpy);
+        P(p.name+' CIF按分(IDR)/CIF alloc', p.cifAllocIdr);
+        P(p.name+' BM%(製品別)/Duty%', (p.bmPct*100).toFixed(2));
+        P(p.name+' BM金額(IDR)/Duty amount', p.bmIdr);
+      });
+      P('製品小計(JPY)/Products subtotal', r.productsSubtotalJpy);
+      P('総数量/Total qty', r.totalQty);
+      P('雑費合計(IDR)/Misc total', r.miscTotalIDR);
+      P('OGマージン計算ベース（雑費含む?）', r.ogMarginIncludeMisc ? 'Yes' : 'No');
+P('--- 集計（IDR）Totals ---','');
+      P('DPP(IDR)', r.dppIDR);
+      P('VAT(IDR)', r.vatIDR);
+      P('最終 VAT込(IDR)/Grand total (incl VAT)', r.finalWithVATTotalIDR);
+      return L.join('\\r\\n');
+    }
+
+    function openInvoice(data){
+      // DPP配賦はCIF構成比 / allocate by CIF shares
+      const dppAlloc = data.prodAlloc.map(p=>{
+        const share = (data.productsSubtotalJpy>0 && p.enabled) ? (p.subtotalJpy / data.productsSubtotalJpy) : 0;
+        return { name:p.name, qty:p.qty, dpp: data.dppIDR * share };
+      });
+
+      const number = document.getElementById('invNo').value || '';
+      const date = document.getElementById('invDate').value || '';
+
+      
+      const fmtInv = (idr)=> fmtIDR(idr);
+    const win = window.open('', '_blank');
+      const doc = win.document;
+      doc.write(`
+        <html lang="ja"><head><meta charset="utf-8" />
+          <title>Invoice - ${number}</title>
+          <style>
+            body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans JP";background:#fff;color:#0b1220;margin:0}
+            .doc{width:800px;margin:0 auto;padding:28px}
+            h1{font-size:20px;margin:0 0 8px}
+            .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+            table{width:100%;border-collapse:collapse;margin-top:12px}
+            th,td{border:1px solid #e5e7eb;padding:8px;text-align:right}
+            th.left,td.left{text-align:left}
+            .small{font-size:11px;color:#475569;margin-top:10px}
+            .sig{margin-top:24px;display:flex;justify-content:space-between;align-items:flex-end}
+            .sig .line{width:280px;border-bottom:1px solid #cbd5e1;height:28px}
+            @media print {.no-print{display:none}}
+          </style>
+        
+<style id="wider-inputs-v3">
+  /* Slightly more modest input widths */
+  .grid .item input[type="text"],
+  .grid .item input[type="number"],
+  .grid .item input[type="date"],
+  .grid .item select,
+  .grid .item textarea {
+    width: clamp(200px, 28vw, 380px);
+    max-width: 100%;
+  }
+  #prodTbl input[type="text"],
+  #prodTbl input[type="number"],
+  #prodTbl select {
+    width: clamp(120px, 14vw, 220px);
+    max-width: 100%;
+  }
+  /* Make product name column a bit wider than others but still modest */
+  #prodTbl td.left input[type="text"]{
+    width: clamp(180px, 18vw, 300px);
+  }
+</style>
+
+</head><body>
+          <div class="doc">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start">
+              <div>
+                <h1>請求書 / INVOICE</h1>
+                <div>番号 / No.: <b>${number}</b></div>
+                <div>日付 / Date: <b>${date}</b></div>
+              </div>
+              <div style="text-align:right">
+                <div><b>${data.inv.sellerName}</b></div>
+                <div>${data.inv.sellerAddr}</div>
+                <div>NPWP / Tax ID: ${data.inv.sellerTax}</div>
+              </div>
+            </div>
+
+            <div class="meta" style="margin-top:14px">
+              <div>
+                <div><b>請求先 / Bill To</b></div>
+                <div>${data.inv.buyerName}</div>
+                <div>${data.inv.buyerAddr}</div>
+              </div>
+              <div>
+                <div><b>通貨 / Currency</b>: IDR</div>
+                <div><b>VAT</b>: ${(data.vatPct*100).toFixed(2)}%</div>
+              </div>
+            </div>
+
+            <table>
+              <thead><tr><th class="left">明細 / Description（製品名 / Product）</th><th>数量 / Qty</th><th>金額 (IDR, DPP配賦) / Amount (IDR, DPP share)</th></tr></thead>
+              <tbody>
+                ${dppAlloc.filter(r=>r.qty>0).map(r=>`
+                  <tr>
+                    <td class="left">${r.name}</td>
+                    <td>${r.qty.toLocaleString('ja-JP')}</td>
+                    <td>${fmtInv(r.dpp)}</td>
+                  </tr>
+                `).join('')}
+                <tr><td class="left"><b>小計（DPP）/ Subtotal (DPP)</b></td><td></td><td><b>${fmtInv(data.dppIDR)}</b></td></tr>
+                <tr><td class="left">VAT</td><td></td><td>${fmtInv(data.vatIDR)}</td></tr>
+                <tr><td class="left"><b>合計（VAT込）/ Grand Total (incl. VAT)</b></td><td></td><td><b>${fmtInv(data.finalWithVATTotalIDR)}</b></td></tr>
+              </tbody>
+            </table>
+
+            <div class="small">
+              支払条件 / Terms: ${data.inv.payTerms}<br/>
+              備考 / Notes: ${data.inv.note}
+            </div>
+
+            <div class="sig">
+              <div>受領印 / Received by<div class="line"></div></div>
+              <div>発行者 / Issued by<div class="line"></div></div>
+            </div>
+
+            <div class="no-print" style="margin-top:16px;display:flex;gap:8px">
+              <button onclick="window.print()">印刷 / Print (Save as PDF)</button>
+              <button onclick="window.close()">閉じる / Close</button>
+            </div>
+          </div>
+        
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img src="data:image/png;base64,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" alt="Logo" style="height:28px;"></div>
+</body></html>
+      `);
+      doc.close();
+    }
+
+    // ====== State Persistence (localStorage + JSON import/export) ======
+    const STORE_KEY = 'og_export_estimate_multi_named_invoice_bilingual_state_v2';
+
+    function collectState(){
+      // collect product rows
+      const products = [];
+      for(let i=0;i<5;i++){
+        products.push({
+          name: (document.getElementById('nm_'+i)?.value || '').trim(),
+          enabled: !!document.getElementById('en_'+i)?.checked,
+          price: parseNum((document.getElementById('pr_'+i)?.value || 0)),
+          qty: parseNum((document.getElementById('qt_'+i)?.value || 0)),
+          marginPct: +(document.getElementById('mg_'+i)?.value || 0),
+          bmPct: +(document.getElementById('bm_'+i)?.value || 0),
+          miscIdr: parseNum((document.getElementById('ms_'+i)?.value || 0)),
+        });
+      }
+      // collect inputs
+      const payload = {
+        fxJpyIdr: parseNum($('fxJpyIdr').value),
+        containerCount: +$('containerCount').value || 0,
+        freightPerContainerJPY: parseNum($('freightPerContainerJPY').value),
+        pph22Pct: +$('pph22Pct').value || 0,
+        ogMarginPct: +$('ogMarginPct').value || 0,
+        vatPct: +$('vatPct').value || 0,
+        ogMarginIncludeMisc: !!document.getElementById('ogMarginBaseIncludesMisc')?.checked,
+        inv: {
+          sellerName: $('sellerName').value || '',
+          sellerTax: $('sellerTax').value || '',
+          sellerAddr: $('sellerAddr').value || '',
+          buyerName: $('buyerName').value || '',
+          buyerAddr: $('buyerAddr').value || '',
+          invNo: $('invNo').value || '',
+          invDate: $('invDate').value || '',
+          payTerms: $('payTerms').value || '',
+          note: $('note').value || '',
+        },
+        products
+      };
+      return payload;
+    }
+
+    function applyState(state){
+      try{
+        // render product rows fresh first
+        renderProductRows();
+        if(state?.products){
+          state.products.slice(0,5).forEach((p,i)=>{
+            if(typeof p.name === 'string') $('nm_'+i).value = p.name;
+            if(typeof p.enabled === 'boolean') $('en_'+i).checked = p.enabled;
+            if(typeof p.price === 'number') $('pr_'+i).value = p.price;
+            if(typeof p.qty === 'number') $('qt_'+i).value = p.qty;
+            if(typeof p.marginPct === 'number') $('mg_'+i).value = p.marginPct;
+            if(typeof p.bmPct === 'number') $('bm_'+i).value = p.bmPct;
+            if(typeof p.miscIdr === 'number') $('ms_'+i).value = p.miscIdr;
+          });
+        }
+        if(state){
+          if(typeof state.fxJpyIdr === 'number') $('fxJpyIdr').value = state.fxJpyIdr;
+          if(typeof state.containerCount === 'number') $('containerCount').value = state.containerCount;
+          if(typeof state.freightPerContainerJPY === 'number') $('freightPerContainerJPY').value = state.freightPerContainerJPY;
+          if(typeof state.pph22Pct === 'number') $('pph22Pct').value = state.pph22Pct;
+          if(typeof state.ogMarginPct === 'number') $('ogMarginPct').value = state.ogMarginPct;
+                    if(typeof state.ogMarginIncludeMisc === 'boolean') $('ogMarginBaseIncludesMisc').checked = state.ogMarginIncludeMisc;
+          if(state.inv){
+            $('sellerName').value = state.inv.sellerName || '';
+            $('sellerTax').value = state.inv.sellerTax || '';
+            $('sellerAddr').value = state.inv.sellerAddr || '';
+            $('buyerName').value = state.inv.buyerName || '';
+            $('buyerAddr').value = state.inv.buyerAddr || '';
+            $('invNo').value = state.inv.invNo || '';
+            $('invDate').value = state.inv.invDate || todayISO();
+            $('payTerms').value = state.inv.payTerms || '';
+            $('note').value = state.inv.note || '';
+          }
+        }
+        formatAllCommaInputs();
+        readProducts();
+        calc();
+      }catch(e){
+        console.warn('applyState error', e);
+      }
+    }
+
+    function saveState(){
+      try{
+        const payload = collectState();
+        localStorage.setItem(STORE_KEY, JSON.stringify(payload));
+        alert('保存しました / Saved.');
+      }catch(e){
+        alert('保存に失敗しました / Failed to save.');
+      }
+    }
+
+    function loadState(){
+      try{
+        const txt = localStorage.getItem(STORE_KEY);
+        if(!txt){ alert('保存データがありません / No saved data.'); return; }
+        const obj = JSON.parse(txt);
+        applyState(obj);
+        alert('読込み完了 / Loaded.');
+      }catch(e){
+        alert('読込みに失敗しました / Failed to load.');
+      }
+    }
+
+    function exportState(){
+      try{
+        const payload = collectState();
+        const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'og_export_estimate_settings.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+      }catch(e){
+        alert('JSON書き出しに失敗しました / Failed to export JSON.');
+      }
+    }
+
+    function importState(file){
+      const reader = new FileReader();
+      reader.onload = () => {
+        try{
+          const obj = JSON.parse(reader.result);
+          applyState(obj);
+          // Also store
+          localStorage.setItem(STORE_KEY, JSON.stringify(obj));
+          alert('JSON読込み完了 / Imported.');
+        }catch(e){
+          alert('JSON読込みに失敗しました / Failed to import JSON.');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+
+    // Events
+    document.addEventListener('change', (e)=>{
+      if(e.target && (e.target.id === 'ogMarginBaseIncludesMisc' || /^ms_/.test(e.target.id))){ calc(); }
+    });
+
+    document.addEventListener('input', (e)=>{
+      if(/^ms_/.test(e.target.id)){
+        calc();
+      } else if(/^nm_|^pr_|^qt_|^en_|^mg_|^bm_/.test(e.target.id)){
+        readProducts();
+      }
+    });
+
+    document.getElementById('calcBtn').addEventListener('click', ()=>{ calc(); });
+
+    document.getElementById('saveBtn').addEventListener('click', saveState);
+    document.getElementById('loadBtn').addEventListener('click', loadState);
+    document.getElementById('exportJsonBtn').addEventListener('click', exportState);
+    document.getElementById('importJsonBtn').addEventListener('click', ()=> $('importFile').click());
+    document.getElementById('importFile').addEventListener('change', (e)=>{
+      const f = e.target.files?.[0]; if(f) importState(f);
+      e.target.value = '';
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      if(!window._last) calc();
+      const csv = toCSV(window._last);
+      const blob = new Blob(["\uFEFF"+csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'og_export_estimate_multi_named_invoice_bilingual.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById('resetBtn').addEventListener('click', ()=>{
+      renderProductRows();
+      formatAllCommaInputs();
+      document.querySelector('#productsSubtotalJpy').textContent='-';
+      ['finalTotalIdrPre','vatTotalIdr','finalTotalIdrWith','finalPerUnitIdrBoth','transferPrice'].forEach(id=>$(id).textContent='-');
+      document.querySelector('#breakdownTbl tbody').innerHTML='';
+      document.querySelector('#productsSummaryTbl tbody').innerHTML='';
+      window._last = null;
+    });
+    document.getElementById('btnInvoice').addEventListener('click', ()=>{
+      if(!window._last) calc();
+      if(!window._last || (window._last.totalQty||0) <= 0){ alert('数量が0のため請求書を作成できません / Total quantity is zero.'); return; }
+      openInvoice(window._last);
+    });
+
+    // init
+    renderProductRows();
+    formatAllCommaInputs();
+    window.addEventListener('DOMContentLoaded', ()=>{
+      // Try to auto-load saved state; if none, init defaults
+      const saved = localStorage.getItem('og_export_estimate_multi_named_invoice_bilingual_state_v2');
+      if(saved){
+        try{ applyState(JSON.parse(saved)); }
+        catch(e){ console.warn('Auto-load failed', e); renderProductRows(); readProducts(); calc(); }
+      }else{
+        renderProductRows();
+        document.getElementById('invDate').value = todayISO();
+        formatAllCommaInputs();
+        readProducts();
+        calc();
+      }
+    });</script>
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img alt="Logo" src="data:image/png;base64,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" style="height:28px;"/></div>
+</body>
+</html>

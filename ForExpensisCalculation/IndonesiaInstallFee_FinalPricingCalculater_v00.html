@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>取付工事 見積ツール / Installation Estimator（PT.MONO→OWNER｜A–E複数項目・監督料・VAT）＋ 請求書 / Invoice</title>
+  <style>
+    :root{--bg:#0f172a;--card:#111827;--muted:#94a3b8;--text:#e5e7eb;--line:#1f2937;--paper:#ffffff;--ink:#0b1220}
+    *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif}
+    body{margin:0;background:linear-gradient(180deg,#0b1220,#0e1726 30%,#0b1220 100%);color:var(--text)}
+    header{padding:28px 20px 8px;text-align:center}
+    h1{margin:0;font-size:22px;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:13px;margin-top:6px}
+    main{max-width:1200px;margin:18px auto 60px;padding:0 16px;display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
+    .card{background:rgba(17,24,39,.65);backdrop-filter: blur(8px);border:1px solid var(--line);border-radius:16px;padding:16px}
+    .card h2{margin:0 0 12px;font-size:16px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    label{font-size:12px;color:var(--muted)}
+    input[type="number"], input[type="text"], input[type="date"]{width:100%;padding:10px 12px;margin-top:4px;border:1px solid #263246;background:#0b1220;color:var(--text);border-radius:10px;outline:none}
+    input[type="number"]:focus, input[type="text"]:focus, input[type="date"]:focus{border-color:#3552b6}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+    button{padding:10px 14px;border:1px solid var(--line);background:#132037;color:var(--text);border-radius:10px;cursor:pointer}
+    button.primary{background:linear-gradient(135deg,#2563eb,#22c55e);border-color:#1e293b}
+    table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+    th,td{border:1px solid var(--line);padding:8px;text-align:right}
+    th{background:#0b1220;color:#cbd5e1}
+    td.left, th.left{text-align:left}
+    .kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .kpi .item{background:#0b1220;border:1px solid var(--line);border-radius:12px;padding:12px}
+    .kpi .item .label{font-size:11px;color:var(--muted)}
+    .kpi .item .value{font-size:18px;margin-top:6px}
+    .foot{margin-top:10px;color:var(--muted);font-size:12px}
+    @media (max-width:1100px){main{grid-template-columns:1fr}}
+    /* printable */
+    .doc{width:800px;margin:0 auto;padding:28px;background:var(--paper);color:var(--ink);font-size:12.5px}
+    .doc h1{font-size:20px;margin:0 0 8px}
+    .doc .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+    .doc table{width:100%;border-collapse:collapse;margin-top:12px}
+    .doc th,.doc td{border:1px solid #e5e7eb;padding:8px;text-align:right}
+    .doc th.left,.doc td.left{text-align:left}
+    .doc .small{font-size:11px;color:#475569;margin-top:10px}
+    .doc .sig{margin-top:24px;display:flex;justify-content:space-between;align-items:flex-end}
+    .doc .sig .line{width:280px;border-bottom:1px solid #cbd5e1;height:28px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>取付工事 見積ツール / Installation Estimator（PT.MONO→OWNER｜A–E複数項目・監督料・VAT）＋ 請求書 / Invoice</h1>
+    <div class="sub">A–Eの複数工事項目を入力し、監督料（工事費%）とVATを加味して契約額を算出。請求書（MONO→OWNER）を自動生成。 / Enter up to 5 work items (A–E). Supervising % applies on labor total. VAT on DPP. Generates invoice.</div>
+  </header>
+
+  <main>
+    <section class="card" id="inputs">
+      <h2>計算用 入力 / Inputs（PT.MONO → OWNER）</h2>
+
+      <table id="itemsTbl">
+        <thead>
+          <tr>
+            <th class="left">項目名 / Item</th>
+            <th>使用 / Use</th>
+            <th>台数 / Qty</th>
+            <th>1台あたり工事費（IDR）/ Unit Labor (IDR)</th>
+            <th>小計（IDR）/ Subtotal (IDR)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot>
+          <tr>
+            <th class="left" colspan="4">工事費 小計（IDR, A–E合算）/ Labor Subtotal (IDR)</th>
+            <th id="laborSubtotal">-</th>
+          </tr>
+        </tfoot>
+      </table>
+
+      <div class="grid" style="margin-top:6px">
+        <div>
+          <label>雑費（合計, IDR）/ Misc (IDR, total)
+            <input type="number" id="miscIdr" value="2000000" />
+          </label>
+        </div>
+        <div>
+          <label>OG監督料（工事費の%）/ OG Supervising (% of labor)
+            <input type="number" id="supervisePct" value="10" />
+          </label>
+        </div>
+        <div>
+          <label>VAT（%）/ VAT (%)
+            <input type="number" id="vatPct" value="11" />
+          </label>
+        </div>
+        <div>
+          <label>PPh4(2) 源泉（% / 参考）/ Withholding PPh4(2) (%, ref.)
+            <input type="number" id="pph42Pct" value="2" />
+          </label>
+        </div>
+      </div>
+
+      <div class="btns">
+        <button class="primary" id="calcBtn">計算する / Calculate</button>
+        <button id="exportBtn">CSV書き出し / Export CSV</button>
+      </div>
+
+      <h2 style="margin-top:14px">請求書用 入力 / Invoice Inputs（PT.MONO → OWNER）</h2>
+      <div class="grid">
+        <div>
+          <label>PT.MONO 社名 / Seller Name
+            <input type="text" id="sellerName" value="PT. MONO" />
+          </label>
+        </div>
+        <div>
+          <label>PT.MONO NPWP / Tax ID
+            <input type="text" id="sellerTax" value="YY.YYY.YYY.Y-YYY.YYY" />
+          </label>
+        </div>
+        <div>
+          <label>PT.MONO 住所 / Seller Address
+            <input type="text" id="sellerAddr" value="Jl. Contractor No.2, Jakarta, Indonesia" />
+          </label>
+        </div>
+        <div>
+          <label>OWNER 名称 / Buyer Name
+            <input type="text" id="buyerName" value="OWNER" />
+          </label>
+        </div>
+        <div>
+          <label>OWNER 住所 / Buyer Address
+            <input type="text" id="buyerAddr" value="Jl. Owner No.8, Bekasi, Indonesia" />
+          </label>
+        </div>
+        <div>
+          <label>請求書番号 / Invoice No.
+            <input type="text" id="invNo" value="INV-MONO-2025-002" />
+          </label>
+        </div>
+        <div>
+          <label>請求日 / Invoice Date
+            <input type="date" id="invDate" />
+          </label>
+        </div>
+        <div>
+          <label>支払条件 / Payment Terms
+            <input type="text" id="payTerms" value="Net 30" />
+          </label>
+        </div>
+        <div>
+          <label>備考 / Notes
+            <input type="text" id="note" value="範囲・仕様確定後に改定となる場合があります。 / Subject to scope/Spec." />
+          </label>
+        </div>
+      </div>
+      <div class="btns">
+        <button id="btnInvoice">請求書プレビュー / Preview Invoice</button>
+      </div>
+    </section>
+
+    <section class="card" id="outputs">
+      <h2>出力 / Outputs</h2>
+      <div class="kpi">
+        <div class="item">
+          <div class="label">DPP（税前, IDR）/ DPP (pre-VAT)</div>
+          <div class="value" id="dppTotal">-</div>
+        </div>
+        <div class="item">
+          <div class="label">VAT（IDR）/ VAT (IDR)</div>
+          <div class="value" id="vatTotal">-</div>
+        </div>
+        <div class="item">
+          <div class="label">合計（VAT込, IDR）/ Total incl. VAT</div>
+          <div class="value" id="grandTotal">-</div>
+        </div>
+        <div class="item">
+          <div class="label">源泉 PPh4(2)（参考, IDR）/ Withholding (ref.)</div>
+          <div class="value" id="pph42Amt">-</div>
+        </div>
+        <div class="item">
+          <div class="label">OWNER 実支払（IDR）/ Net to Pay</div>
+          <div class="value" id="netToPay">-</div>
+        </div>
+        <div class="item">
+          <div class="label">OG監督料（合計, IDR）/ OG Supervising (total)</div>
+          <div class="value" id="superviseTotalLbl">-</div>
+        </div>
+      </div>
+
+      <h2 style="margin-top:14px">内訳 / Breakdown</h2>
+      <table id="breakdownTbl">
+        <thead>
+          <tr>
+            <th class="left">項目 / Item</th>
+            <th>合計 / Total</th>
+            <th>備考 / Notes</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div class="foot">
+        DPP = 工事費合計（A–E） + 監督料（工事費×%） + 雑費。VATはDPPに課税。PPh4(2)は参考として表示。 / DPP = labor total (A–E) + supervising (labor×%) + misc. VAT on DPP. PPh4(2) shown as reference.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmtIDR = n => new Intl.NumberFormat('id-ID', { style:'currency', currency:'IDR', maximumFractionDigits:0 }).format(n);
+    const $ = id => document.getElementById(id);
+
+    const defaultItems = [
+      { name:'工事費A / Work A', enabled:true,  qty:5, unit:5_000_000 },
+      { name:'工事費B / Work B', enabled:true,  qty:3, unit:4_000_000 },
+      { name:'工事費C / Work C', enabled:false, qty:0, unit:3_500_000 },
+      { name:'工事費D / Work D', enabled:false, qty:0, unit:3_000_000 },
+      { name:'工事費E / Work E', enabled:false, qty:0, unit:2_500_000 },
+    ];
+
+    function renderRows(){
+      const tbody = document.querySelector('#itemsTbl tbody');
+      tbody.innerHTML = '';
+      defaultItems.forEach((it, i)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="left"><input type="text" id="nm_${i}" value="${it.name}" /></td>
+          <td style="text-align:center"><input type="checkbox" id="en_${i}" ${it.enabled?'checked':''} /></td>
+          <td><input type="number" id="qt_${i}" value="${it.qty}" min="0" step="1" /></td>
+          <td><input type="number" id="un_${i}" value="${it.unit}" min="0" step="1" /></td>
+          <td id="sb_${i}">-</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function readItems(){
+      const items = [];
+      for(let i=0;i<5;i++){
+        const name = (document.getElementById('nm_'+i).value || '').trim() || defaultItems[i].name;
+        const enabled = document.getElementById('en_'+i).checked;
+        const qty = Math.max(0, +document.getElementById('qt_'+i).value || 0);
+        const unit = Math.max(0, +document.getElementById('un_'+i).value || 0);
+        const subtotal = enabled ? qty*unit : 0;
+        items.push({ idx:i, name, enabled, qty, unit, subtotal });
+        document.getElementById('sb_'+i).textContent = subtotal ? fmtIDR(subtotal) : '-';
+      }
+      const laborSubtotal = items.reduce((a,b)=> a + (b.enabled ? b.subtotal : 0), 0);
+      $('laborSubtotal').textContent = fmtIDR(laborSubtotal);
+      const totalQty = items.reduce((a,b)=> a + (b.enabled ? b.qty : 0), 0);
+      return { items, laborSubtotal, totalQty };
+    }
+
+    function getInputs(){
+      const miscIdr = Math.max(0, +$('miscIdr').value || 0);
+      const supervisePct = Math.max(0, +$('supervisePct').value || 0)/100;
+      const vatPct = Math.max(0, +$('vatPct').value || 0)/100;
+      const pph42Pct = Math.max(0, +$('pph42Pct').value || 0)/100;
+      const inv = {
+        sellerName: $('sellerName').value || 'PT. MONO',
+        sellerTax: $('sellerTax').value || '',
+        sellerAddr: $('sellerAddr').value || '',
+        buyerName: $('buyerName').value || 'OWNER',
+        buyerAddr: $('buyerAddr').value || '',
+        invNo: $('invNo').value || '',
+        invDate: $('invDate').value || todayISO(),
+        payTerms: $('payTerms').value || '',
+        note: $('note').value || ''
+      };
+      return { miscIdr, supervisePct, vatPct, pph42Pct, inv };
+    }
+
+    function todayISO(){
+      const d = new Date();
+      const tzOffset = new Date().getTimezoneOffset();
+      const local = new Date(d.getTime() - tzOffset*60000);
+      return local.toISOString().slice(0,10);
+    }
+
+    function calc(){
+      const R = readItems();
+      const I = getInputs();
+
+      const superviseTotal = R.laborSubtotal * I.supervisePct;
+      const dpp = R.laborSubtotal + superviseTotal + I.miscIdr;
+      const vat = dpp * I.vatPct;
+      const totalWithVat = dpp + vat;
+      const pph42 = dpp * I.pph42Pct;
+      const netToPay = totalWithVat - pph42;
+
+      // KPI
+      $('dppTotal').textContent = fmtIDR(dpp);
+      $('vatTotal').textContent = fmtIDR(vat);
+      $('grandTotal').textContent = fmtIDR(totalWithVat);
+      $('pph42Amt').textContent = fmtIDR(pph42);
+      $('netToPay').textContent = fmtIDR(netToPay);
+      $('superviseTotalLbl').textContent = fmtIDR(superviseTotal);
+
+      // breakdown
+      const tbody = document.querySelector('#breakdownTbl tbody');
+      tbody.innerHTML = '';
+      R.items.forEach(it=>{
+        if(!it.enabled || it.qty<=0) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="left">${it.name}</td><td>${fmtIDR(it.subtotal)}</td><td>${it.qty} × ${fmtIDR(it.unit)}</td>`;
+        tbody.appendChild(tr);
+      });
+      const addRow = (name, total, note='')=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="left">${name}</td><td>${fmtIDR(total)}</td><td class="left">${note}</td>`;
+        tbody.appendChild(tr);
+      };
+      addRow('OG監督料 / OG Supervising', superviseTotal, `= 工事費小計 × ${(I.supervisePct*100).toFixed(2)}%`);
+      addRow('雑費 / Misc', I.miscIdr, '');
+      addRow('DPP（税前）/ DPP (pre-VAT)', dpp, '');
+      addRow('VAT', vat, `VAT率 / ${(I.vatPct*100).toFixed(2)}%`);
+      addRow('合計（VAT込）/ Total incl. VAT', totalWithVat, '');
+      addRow('源泉 PPh4(2)（参考）/ Withholding PPh4(2) (ref.)', pph42, `= DPP × ${(I.pph42Pct*100).toFixed(2)}%`);
+      addRow('OWNER 実支払 / Net to Pay', netToPay, '= 合計 − 源泉 / Total − Withholding');
+
+      // keep
+      window._last = { ...R, ...I, superviseTotal, dpp, vat, totalWithVat, pph42, netToPay };
+      return window._last;
+    }
+
+    function toCSV(r){
+      const L=[]; const P=(k,v)=>L.push(`${k},${v}`);
+      P('--- 工事項目 / Work items ---','');
+      r.items.forEach(it=>{
+        if(!it.enabled || it.qty<=0) return;
+        P(it.name+' Qty', it.qty);
+        P(it.name+' Unit', it.unit);
+        P(it.name+' Subtotal', it.subtotal);
+      });
+      P('Labor subtotal', r.laborSubtotal);
+      P('OG supervising %', r.supervisePct);
+      P('OG supervising total', r.superviseTotal);
+      P('Misc', r.miscIdr);
+      P('DPP', r.dpp);
+      P('VAT', r.vat);
+      P('Total incl VAT', r.totalWithVat);
+      P('PPh4(2) (ref.)', r.pph42);
+      P('Net to pay', r.netToPay);
+      return L.join('\\r\\n');
+    }
+
+    function openInvoice(data){
+      // allocate supervising by labor share per item
+      const items = data.items.filter(it=>it.enabled && it.qty>0);
+      const totalLabor = data.laborSubtotal || 1;
+      const rows = items.map(it=>{
+        const share = it.subtotal / totalLabor;
+        const supShare = data.superviseTotal * share;
+        const dppItem = it.subtotal + supShare;
+        return { name: it.name, qty: it.qty, amount: dppItem };
+      });
+
+      const number = document.getElementById('invNo').value || '';
+      const date = document.getElementById('invDate').value || '';
+      const win = window.open('', '_blank');
+      const doc = win.document;
+      doc.write(`
+        <html lang="ja"><head><meta charset="utf-8" />
+        <title>Invoice - ${number}</title>
+        <style>
+          body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans JP";background:#fff;color:#0b1220;margin:0}
+          .doc{width:800px;margin:0 auto;padding:28px}
+          h1{font-size:20px;margin:0 0 8px}
+          .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+          table{width:100%;border-collapse:collapse;margin-top:12px}
+          th,td{border:1px solid #e5e7eb;padding:8px;text-align:right}
+          th.left,td.left{text-align:left}
+          .small{font-size:11px;color:#475569;margin-top:10px}
+          .sig{margin-top:24px;display:flex;justify-content:space-between;align-items:flex-end}
+          .sig .line{width:280px;border-bottom:1px solid #cbd5e1;height:28px}
+          @media print {.no-print{display:none}}
+        </style></head><body>
+        <div class="doc">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div>
+              <h1>請求書 / INVOICE</h1>
+              <div>番号 / No.: <b>${number}</b></div>
+              <div>日付 / Date: <b>${date}</b></div>
+            </div>
+            <div style="text-align:right">
+              <div><b>${data.inv.sellerName}</b></div>
+              <div>${data.inv.sellerAddr}</div>
+              <div>NPWP / Tax ID: ${data.inv.sellerTax}</div>
+            </div>
+          </div>
+
+          <div class="meta" style="margin-top:14px">
+            <div>
+              <div><b>請求先 / Bill To</b></div>
+              <div>${data.inv.buyerName}</div>
+              <div>${data.inv.buyerAddr}</div>
+            </div>
+            <div>
+              <div><b>通貨 / Currency</b>: IDR</div>
+              <div><b>VAT</b>: ${(data.vatPct*100).toFixed(2)}% &nbsp; <b>PPh4(2)</b>: ${(data.pph42Pct*100).toFixed(2)}%</div>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr><th class="left">明細 / Description</th><th>数量 / Qty</th><th>金額 (IDR)</th></tr>
+            </thead>
+            <tbody>
+              ${rows.map(r=>`
+                <tr><td class="left">${r.name}</td><td>${r.qty.toLocaleString('ja-JP')}</td><td>${fmtIDR(r.amount)}</td></tr>
+              `).join('')}
+              <tr><td class="left">雑費 / Misc</td><td>-</td><td>${fmtIDR(data.miscIdr)}</td></tr>
+              <tr><td class="left"><b>小計（DPP）/ Subtotal (DPP)</b></td><td></td><td><b>${fmtIDR(data.dpp)}</b></td></tr>
+              <tr><td class="left">VAT</td><td></td><td>${fmtIDR(data.vat)}</td></tr>
+              <tr><td class="left"><b>合計（VAT込）/ Grand Total (incl. VAT)</b></td><td></td><td><b>${fmtIDR(data.totalWithVat)}</b></td></tr>
+              <tr><td class="left">源泉 PPh4(2)（参考）/ Withholding (ref.)</td><td></td><td>− ${fmtIDR(data.pph42)}</td></tr>
+              <tr><td class="left"><b>お支払金額（VAT込 − 源泉）/ Net to pay (incl. VAT − withholding)</b></td><td></td><td><b>${fmtIDR(data.totalWithVat - data.pph42)}</b></td></tr>
+            </tbody>
+          </table>
+
+          <div class="small">
+            支払条件 / Terms: ${data.inv.payTerms}<br/>
+            備考 / Notes: ${data.inv.note}
+          </div>
+
+          <div class="sig">
+            <div>受領印 / Received by<div class="line"></div></div>
+            <div>発行者 / Issued by<div class="line"></div></div>
+          </div>
+
+          <div class="no-print" style="margin-top:16px;display:flex;gap:8px">
+            <button onclick="window.print()">印刷 / Print (Save as PDF)</button>
+            <button onclick="window.close()">閉じる / Close</button>
+          </div>
+        </div>
+        
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img src="data:image/png;base64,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" alt="Logo" style="height:28px;"></div>
+</body></html>
+      `);
+      doc.close();
+    }
+
+    // events
+    document.addEventListener('input', (e)=>{
+      if(/^nm_|^en_|^qt_|^un_/.test(e.target.id)){
+        readItems();
+      }
+    });
+    document.getElementById('calcBtn').addEventListener('click', ()=>{ calc(); });
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      if(!window._last) calc();
+      const csv = toCSV(window._last);
+      const blob = new Blob(["\uFEFF"+csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'mono_owner_install_multi_items_bilingual.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById('btnInvoice').addEventListener('click', ()=>{
+      if(!window._last) calc();
+      openInvoice(window._last);
+    });
+
+    // init
+    function init(){
+      renderRows();
+      document.getElementById('invDate').value = todayISO();
+      readItems();
+      calc();
+    }
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+
+<div style="position:fixed;left:0;right:0;bottom:0;background:#0b1426;color:var(--muted);border-top:1px solid var(--border);padding:14px 20px;text-align:center;font-size:.9rem;z-index:60;display:flex;align-items:center;justify-content:space-between;"><span>Copyright 2025 KONGO INDUSTRIES CO LTD. Created by H.TAKASHIMA</span><img src="data:image/png;base64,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" alt="Logo" style="height:28px;"></div>
+</body>
+</html>
